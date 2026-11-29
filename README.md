@@ -26,9 +26,10 @@ without stepping on each other.
 - Optional click effects in the save pass: a premium theme-accent ripple or
   halo is drawn at each click, follows the auto zoom camera, and stays on the
   clicked content when manual zoom magnified a monitor take.
-- Desktop audio, microphone, optional microphone noise reduction, pointer
-  capture, 30/60/120 fps, quality presets, codec and resolution limits, MP4/MKV,
-  and a webcam corner overlay with a camera picker.
+- Silent by default, like Omarchy's recorder; desktop audio and microphone are
+  opt-in. Optional microphone noise reduction, pointer capture, 30/60/120 fps,
+  quality presets, codec and resolution limits, MP4/MKV, and a webcam corner
+  overlay with a camera picker.
 - A bar mark for the resting, recording, paused, and closing states.
 - Start the next take while earlier takes are still being saved; each save runs
   as its own job, so several can land beside a recording.
