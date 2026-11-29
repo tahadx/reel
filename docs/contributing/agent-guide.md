@@ -124,7 +124,7 @@ Countdown.qml            countdown overlay
 install.sh               dependency check, engine install, bar widget, binds
 crates/reel/src/         Rust engine (cli.rs, config.rs, recorder.rs, finalize.rs, render.rs)
 bin/                     lint-qml, test-qml, refresh-dist, reel
-docs/                    design.md (UI system) and reference.md (CLI/config)
+docs/                    design.md (UI system), reference.md (CLI/config), development.md, bindings.md, contributing/agent-guide.md
 tests/                   shell and QML tests (install.test.sh)
 preview.png              marketplace preview (shows the panel only)
 ```
@@ -146,7 +146,7 @@ preview.png              marketplace preview (shows the panel only)
 - **No shell interpolation:** Never interpolate user text into a shell command or `sh -c`. Pass queries, filenames, paths, and prompts via `stdin` or discrete `argv` elements.
 - **Path validation:** Reject empty, `NUL`, and newline values whenever a path is expected.
 - **Safe QML text rendering:** Always use `Text.PlainText` for dynamic or user-controlled strings; never use `Text.RichText`.
-- **Permissions & network:** Preserve `0700` runtime/preview directory permissions and atomic file writes. No telemetry, analytics, credential handling, or background network access. The only network path is the explicit, user-run `reel update`, which delegates to `omarchy plugin update`.
+- **Permissions & network:** Preserve `0700` runtime/preview directory permissions and atomic file writes. No telemetry, analytics, or credential handling. The only automatic network access is the update check: the shell service runs `reel update --check` once at startup and then hourly, which runs `git fetch` against the plugin's `origin`, refuses remotes with embedded credentials, and caches the answer for an hour. The panel and footer only read that cached report. The explicit `reel update` delegates to `omarchy plugin update`.
 - **Log & repo hygiene:** Log actions, never payloads, secrets, tokens, or environment dumps. Treat `~/.config/omarchy/reel.json`, recordings, and local notes as private—never commit them or paste them into issues/screenshots.
 
 ## Known pitfalls
@@ -214,7 +214,7 @@ what the fix does, and how it was verified (build, tests,
 
 ## Updating
 
-`reel update` runs `omarchy plugin update io.github.tahadx.reel --yes`, then `./install.sh` from the updated checkout. The installer ends with `omarchy restart shell` so the new QML is loaded. Updates follow the repository's commits; there is no release pipeline. `reel update --check [--json] [--force]` fetches the origin and reports how many commits are waiting; the shell service runs it hourly and the panel footer shows the cue. Reel uses Omarchy's plugin updater, so a copied development install (no `.git`, or a clone left dirty by the copy) is rejected just like any other non-git or dirty plugin. `reel swap-main` is the development recovery path: when the installed checkout is on a local branch, it stashes local changes, saves local main commits on a backup branch, checks out main tracking origin/main, and reinstalls. It is intentionally CLI-only; do not add it to the optional shortcut block.
+`reel update` runs `omarchy plugin update io.github.tahadx.reel --yes`, then `./install.sh` from the updated checkout. The installer ends with `omarchy restart shell` so the new QML is loaded. Updates follow the repository's commits; there is no release pipeline. `reel update --check [--json] [--force]` fetches the origin and reports how many commits are waiting; the shell service runs it once at startup and then hourly, caching the answer for the hour, and the panel footer shows the cue. Reel uses Omarchy's plugin updater, so a copied development install (no `.git`, or a clone left dirty by the copy) is rejected just like any other non-git or dirty plugin. `reel swap-main` is the development recovery path: when the installed checkout is on a local branch, it stashes local changes, saves local main commits on a backup branch, checks out main tracking origin/main, and reinstalls. It is intentionally CLI-only; do not add it to the optional shortcut block.
 
 ## Marketplace
 
@@ -223,9 +223,9 @@ what the fix does, and how it was verified (build, tests,
 - `omarchy plugin validate .` must pass, and the tree may hold no symlinks.
 - No secrets, logs, recordings, or local config in the committed tree.
 - The plugin id is `io.github.tahadx.reel`; keep it stable.
-- Marketplace verification issue: `omacom/omarchy-plugin-marketplace#13634`.
+- Marketplace update verification: `omacom/omarchy-plugin-marketplace#15872`.
 
 ## Status
 
 - **Shipped:** settings tabs (Recording, Visuals, Shortcuts), fixed tab strip, save-pass noise reduction, countdown quarantine, history actions (open/cut/share/trash/copy path), live/manual zoom, pause/resume, cursor capture, webcam corner overlay, recording-only shortcut toast, and bar states.
-- **Open:** marketplace verification, maintainer review pending.
+- **Open:** marketplace update verification at `omacom/omarchy-plugin-marketplace#15872`, pending maintainer review.
