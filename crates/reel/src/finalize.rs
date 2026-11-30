@@ -333,6 +333,33 @@ fn trimmed_save(
     ok
 }
 
+/// Arguments for the saved-take toast. Clicking the card runs the first action,
+/// Open, like Omarchy's own recorder. `--with` appends the take to every
+/// action, so Open keeps the player flags it needs and Cut gets the bare path.
+fn saved_notification_argv(minutes: &str, preview: &str, file: &Path) -> Vec<String> {
+    let mut args = vec![
+        "Recording saved".into(),
+        minutes.into(),
+        "-t".into(),
+        "10000".into(),
+    ];
+    if !preview.is_empty() {
+        args.extend(["--image".into(), preview.into()]);
+    }
+    args.extend([
+        "--action".into(),
+        "Open".into(),
+        "mpv".into(),
+        "--force-window=yes".into(),
+        "--".into(),
+        "--action".into(),
+        "Cut".into(),
+        "omacut".into(),
+    ]);
+    args.extend(["--with".into(), file.display().to_string()]);
+    args
+}
+
 /// Trim the first frame, mute the PipeWire pop, optionally reduce microphone
 /// noise, normalize the audio, and either stream-copy the video or re-encode
 /// it. The source is left untouched until the finished file has been validated
@@ -1109,13 +1136,9 @@ fn run_job_inner(paths: &Paths, args: FinalizeArgs) -> Result<()> {
     );
 
     if util::notifications_on(paths) && util::have("omarchy-notification-send") {
-        let body = minutes.clone();
         let mut cmd = Command::new("omarchy-notification-send");
-        cmd.arg("Recording saved").arg(body).arg("-t").arg("10000");
-        if !preview.is_empty() {
-            cmd.arg("--image").arg(&preview);
-        }
-        cmd.arg("--exec").arg("mpv").arg("--").arg(&file);
+        // The raw capture is gone by now; both actions point at the saved take.
+        cmd.args(saved_notification_argv(&minutes, &preview, &saved));
         let _ = cmd
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -1667,6 +1690,34 @@ mod tests {
             "the concat list must not depend on the working directory: {quoted}"
         );
         assert!(quoted.ends_with(".take-parts/head.mp4"));
+    }
+
+    #[test]
+    fn the_saved_notification_offers_open_and_cut() {
+        let args = saved_notification_argv("00:12", "", Path::new("/videos/take.mp4"));
+        assert_eq!(
+            args,
+            [
+                "Recording saved",
+                "00:12",
+                "-t",
+                "10000",
+                "--action",
+                "Open",
+                "mpv",
+                "--force-window=yes",
+                "--",
+                "--action",
+                "Cut",
+                "omacut",
+                "--with",
+                "/videos/take.mp4",
+            ]
+        );
+
+        let with_preview =
+            saved_notification_argv("00:12", "/tmp/take.png", Path::new("/videos/take.mp4"));
+        assert_eq!(with_preview[4..6], ["--image", "/tmp/take.png"]);
     }
 
     #[test]
