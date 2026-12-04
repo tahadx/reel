@@ -38,6 +38,34 @@ pub fn create(
     Ok(id)
 }
 
+/// An export job is shaped like a save job so the panel can render both with
+/// the same row. `kind` and `preset` are what the history row uses to say
+/// "Exporting vertical" instead of "Saving take".
+pub fn create_export(
+    paths: &Paths,
+    source: &Path,
+    output: &Path,
+    preset: &str,
+    started_at: i64,
+) -> Result<String> {
+    fs::create_dir_all(&paths.saves)
+        .with_context(|| format!("cannot create {}", paths.saves.display()))?;
+    let _ = fs::set_permissions(&paths.saves, fs::Permissions::from_mode(0o700));
+    let id = unique_id(paths);
+    let job = json!({
+        "id": id,
+        "kind": "export",
+        "preset": preset,
+        "file": source.display().to_string(),
+        "output": output.display().to_string(),
+        "startedAt": started_at,
+        "createdAt": paths::now_secs(),
+        "pid": 0,
+    });
+    paths::write_atomic(&job_path(paths, &id), &serde_json::to_string(&job)?)?;
+    Ok(id)
+}
+
 fn unique_id(paths: &Paths) -> String {
     let stamp = paths::now_millis();
     let pid = std::process::id();
@@ -177,6 +205,16 @@ pub fn reconcile(paths: &Paths) {
         }
 
         let file = job.get("file").and_then(Value::as_str).unwrap_or_default();
+        if job.get("kind").and_then(Value::as_str) == Some("export") {
+            // An export is a derived clip, not a take. Its disappearance is
+            // worth a log line but never a recording error.
+            paths::log(
+                paths,
+                &format!("export job {id}: stopped before the clip was published ({file})"),
+            );
+            remove(paths, &id);
+            continue;
+        }
         paths::log(
             paths,
             &format!("save job {id}: stopped before the take was published ({file})"),

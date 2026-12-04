@@ -10,7 +10,7 @@ use crate::paths::{self, Paths};
 use crate::project::{self, Camera, Keyframe, Project};
 use anyhow::{bail, Context, Result};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Above this length the per-keyframe expressions are replaced by a generated
 /// `sendcmd` script, as the render contract requires.
@@ -27,6 +27,98 @@ pub struct CameraFilter {
     pub graph: String,
     /// Present when the graph reads a `sendcmd` script.
     pub sendcmd: Option<String>,
+}
+
+/// The source-space part of a render: click effects first, then the camera, so
+/// the effects zoom with the picture underneath them. The export pass reuses
+/// this before it scales the frame into a canvas.
+#[derive(Debug, Default)]
+pub struct SourcePass {
+    pub camera: Option<String>,
+    pub effects: Option<String>,
+    pub sendcmd: Option<PathBuf>,
+    pub ass: Option<PathBuf>,
+}
+
+impl SourcePass {
+    /// The effects and camera in render order.
+    pub fn combined(&self) -> Option<String> {
+        match (&self.effects, &self.camera) {
+            (Some(effect), Some(camera)) => Some(format!("{effect},{camera}")),
+            (Some(effect), None) => Some(effect.clone()),
+            (None, Some(camera)) => Some(camera.clone()),
+            (None, None) => None,
+        }
+    }
+
+    /// Remove the generated scripts. Safe to call more than once.
+    pub fn cleanup(&self) {
+        if let Some(path) = &self.sendcmd {
+            paths::remove_quiet(path);
+        }
+        if let Some(path) = &self.ass {
+            paths::remove_quiet(path);
+        }
+    }
+}
+
+/// Build the source-space filter graph and write its generated scripts. The
+/// caller owns the result and must call `cleanup` when the render finishes.
+pub fn source_pass(
+    paths: &Paths,
+    project: &Project,
+    width: u32,
+    height: u32,
+    fps: f64,
+) -> Result<SourcePass> {
+    let sendcmd_path = paths
+        .runtime
+        .join(format!("render-{}.sendcmd", std::process::id()));
+    let camera = camera_filter(
+        &project.camera,
+        width,
+        height,
+        fps,
+        project.source.duration,
+        &sendcmd_path,
+    );
+
+    let mut pass = SourcePass::default();
+    if let Some(script) = camera.as_ref().and_then(|filter| filter.sendcmd.as_ref()) {
+        fs::write(&sendcmd_path, script)
+            .with_context(|| format!("cannot write {}", sendcmd_path.display()))?;
+        pass.sendcmd = Some(sendcmd_path);
+    }
+    pass.camera = camera.map(|filter| filter.graph);
+
+    // Click effects are shapes over the source frames, so they are composited
+    // before the camera and zoom with the picture underneath them.
+    let effects_path = paths
+        .runtime
+        .join(format!("render-{}.ass", std::process::id()));
+    if let Some(script) =
+        effects::subtitle_script(&project.ripples, width, height, project.source.duration)
+    {
+        match effects::write_script(&effects_path, &script) {
+            Ok(()) => {
+                pass.effects = Some(effects::ass_filter(&effects_path));
+                pass.ass = Some(effects_path);
+            }
+            Err(err) => {
+                // An unwritable effect script must not cost the take its
+                // camera, let alone the save.
+                paths::log(
+                    paths,
+                    &format!(
+                        "render: click effects skipped: cannot write {}: {err}",
+                        effects_path.display()
+                    ),
+                );
+            }
+        }
+    }
+
+    Ok(pass)
 }
 
 pub fn run(paths: &Paths, args: RenderArgs) -> Result<()> {
@@ -77,47 +169,8 @@ pub fn render_take(
         60.0
     };
 
-    let sendcmd_path = paths
-        .runtime
-        .join(format!("render-{}.sendcmd", std::process::id()));
-    let camera = camera_filter(
-        &project.camera,
-        width,
-        height,
-        fps,
-        project.source.duration,
-        &sendcmd_path,
-    );
-    if let Some(script) = camera.as_ref().and_then(|filter| filter.sendcmd.as_ref()) {
-        fs::write(&sendcmd_path, script)
-            .with_context(|| format!("cannot write {}", sendcmd_path.display()))?;
-    }
-
-    // Click effects are shapes over the source frames, so they are composited
-    // before the camera and zoom with the picture underneath them.
-    let effects_path = paths
-        .runtime
-        .join(format!("render-{}.ass", std::process::id()));
-    let effect_filter =
-        match effects::subtitle_script(&project.ripples, width, height, project.source.duration) {
-            Some(script) => match effects::write_script(&effects_path, &script) {
-                Ok(()) => Some(effects::ass_filter(&effects_path)),
-                Err(err) => {
-                    // An unwritable effect script must not cost the take its
-                    // camera, let alone the save.
-                    paths::log(
-                        paths,
-                        &format!(
-                            "render: click effects skipped: cannot write {}: {err}",
-                            effects_path.display()
-                        ),
-                    );
-                    None
-                }
-            },
-            None => None,
-        };
-    let effect_written = effect_filter.is_some();
+    let pass = source_pass(paths, project, width, height, fps)?;
+    let effect_written = pass.effects.is_some();
 
     let work = finalize::work_path(input, output);
     let ext = output
@@ -131,13 +184,8 @@ pub fn render_take(
     };
     let audio_present = util_has_audio(input);
     let audio_filter = finalize::audio_filter(noise_cancellation);
-    let camera_graph = camera.as_ref().map(|filter| filter.graph.clone());
-    let full_graph = match (&effect_filter, &camera_graph) {
-        (Some(effect), Some(camera)) => Some(format!("{effect},{camera}")),
-        (Some(effect), None) => Some(effect.clone()),
-        (None, Some(camera)) => Some(camera.clone()),
-        (None, None) => None,
-    };
+    let camera_graph = pass.camera.clone();
+    let full_graph = pass.combined();
 
     let attempt = |use_audio: bool, graph: &Option<String>| -> bool {
         let mut args: Vec<String> = vec!["-y".into()];
@@ -205,19 +253,13 @@ pub fn render_take(
         }
     }
 
+    pass.cleanup();
     if ok && finalize::valid_video(&work) {
         fs::rename(&work, output)
             .with_context(|| format!("cannot move the rendered take to {}", output.display()))?;
-        paths::remove_quiet(&sendcmd_path);
-        if effect_written {
-            paths::remove_quiet(&effects_path);
-        }
         Ok(effects_applied)
     } else {
         paths::remove_quiet(&work);
-        if effect_written {
-            paths::remove_quiet(&effects_path);
-        }
         paths::log(
             paths,
             &format!(

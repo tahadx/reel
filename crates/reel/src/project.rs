@@ -15,6 +15,22 @@ use std::path::{Component, Path, PathBuf};
 
 pub const PROJECT_VERSION: u32 = 1;
 
+/// The canvas padding choices a project may carry. A percentage string is also
+/// accepted and normalized by `Canvas::normalize`.
+pub const CANVAS_PADDINGS: [&str; 4] = ["none", "small", "medium", "large"];
+/// The canvas shadow choices a project may carry.
+pub const CANVAS_SHADOWS: [&str; 4] = ["none", "small", "medium", "large"];
+/// The export presets the engine understands. `custom` is the fallback for an
+/// older project that only recorded an aspect and a size.
+pub const EXPORT_PRESETS: [&str; 9] = [
+    "custom", "vertical", "square", "portrait", "wide", "mp4", "mkv", "web", "gif",
+];
+/// A canvas radius larger than this is a malformed project, not a design.
+pub const MAX_CANVAS_RADIUS: u32 = 96;
+/// The largest export edge the engine will accept. A project is still private
+/// data, but it should not be able to ask ffmpeg for a 100k frame.
+pub const MAX_EXPORT_EDGE: u32 = 16_384;
+
 /// Clicks closer than this in time become one zoom block.
 pub const CLUSTER_GAP_SECS: f64 = 2.5;
 /// Clicks closer than this to the running centroid become one zoom block.
@@ -340,6 +356,9 @@ impl RippleClick {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Canvas {
+    /// Off unless a project was written by the export pass. Every older project
+    /// therefore keeps rendering exactly the take it recorded.
+    pub enabled: bool,
     pub background: String,
     pub padding: String,
     pub radius: u32,
@@ -352,6 +371,7 @@ pub struct Canvas {
 impl Default for Canvas {
     fn default() -> Self {
         Canvas {
+            enabled: false,
             background: "theme".into(),
             padding: "medium".into(),
             radius: 24,
@@ -359,6 +379,51 @@ impl Default for Canvas {
             image: String::new(),
             extra: Map::new(),
         }
+    }
+}
+
+impl Canvas {
+    /// Keep the canvas inside the values the renderer understands. A malformed
+    /// field falls back to the default rather than failing the project.
+    pub fn normalize(&mut self) {
+        let background = self.background.trim().to_ascii_lowercase();
+        self.background = if background == "theme" {
+            "theme".into()
+        } else {
+            crate::effects::valid_color(&background).unwrap_or_else(|| "theme".into())
+        };
+        self.padding = normalize_padding(&self.padding);
+        self.radius = self.radius.min(MAX_CANVAS_RADIUS);
+        let shadow = self.shadow.trim().to_ascii_lowercase();
+        self.shadow = if CANVAS_SHADOWS.contains(&shadow.as_str()) {
+            shadow
+        } else {
+            "medium".into()
+        };
+        self.image = clean_path_text(&self.image);
+    }
+}
+
+fn normalize_padding(value: &str) -> String {
+    let value = value.trim().to_ascii_lowercase();
+    if CANVAS_PADDINGS.contains(&value.as_str()) {
+        return value;
+    }
+    let percent = value.strip_suffix('%').unwrap_or(&value);
+    match percent.parse::<f64>() {
+        Ok(number) if number.is_finite() => {
+            format!("{}", number.clamp(0.0, 20.0))
+        }
+        _ => "medium".into(),
+    }
+}
+
+fn clean_path_text(value: &str) -> String {
+    let value = value.trim();
+    if value.contains(['\0', '\n', '\r']) {
+        String::new()
+    } else {
+        value.to_string()
     }
 }
 
@@ -392,9 +457,16 @@ impl Default for Webcam {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Export {
+    /// The preset that produced this variant. `custom` covers an older project
+    /// that only recorded an aspect and a size.
+    pub preset: String,
     pub aspect: String,
     pub width: u32,
     pub height: u32,
+    /// The published file, relative to the take unless absolute.
+    pub path: String,
+    #[serde(rename = "createdAt")]
+    pub created_at: String,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -402,12 +474,41 @@ pub struct Export {
 impl Default for Export {
     fn default() -> Self {
         Export {
+            preset: "custom".into(),
             aspect: "16:9".into(),
             width: 1920,
             height: 1080,
+            path: String::new(),
+            created_at: String::new(),
             extra: Map::new(),
         }
     }
+}
+
+impl Export {
+    /// A variant is a record of a finished render, so normalization only keeps
+    /// the fields usable by the panel and the trash/rename paths.
+    pub fn normalize(&mut self) {
+        let preset = self.preset.trim().to_ascii_lowercase();
+        self.preset = if EXPORT_PRESETS.contains(&preset.as_str()) {
+            preset
+        } else {
+            "custom".into()
+        };
+        self.aspect = self.aspect.trim().to_string();
+        if self.aspect.is_empty() {
+            self.aspect = "16:9".into();
+        }
+        self.width = even_edge(self.width);
+        self.height = even_edge(self.height);
+        self.path = clean_path_text(&self.path);
+        self.created_at = self.created_at.trim().to_string();
+    }
+}
+
+fn even_edge(value: u32) -> u32 {
+    let value = value.clamp(2, MAX_EXPORT_EDGE);
+    value + (value % 2)
 }
 
 /// One click in telemetry time. The telemetry module owns the wire format;
@@ -1341,6 +1442,10 @@ impl Project {
             .normalize(self.source.width as f64, self.source.height as f64);
         self.ripples
             .normalize(self.source.width as f64, self.source.height as f64);
+        self.canvas.normalize();
+        for export in &mut self.exports {
+            export.normalize();
+        }
     }
 
     /// The saved take this project points at.
@@ -1377,7 +1482,7 @@ impl Project {
     }
 }
 
-fn iso8601_now() -> String {
+pub(crate) fn iso8601_now() -> String {
     // SAFETY: gmtime_r writes into a tm owned by this call and both pointers
     // are valid for its whole duration.
     unsafe {
@@ -1624,12 +1729,86 @@ mod tests {
         assert_eq!(project.camera.style, "off");
         assert_eq!(project.camera.depth, 2.0);
         assert_eq!(project.camera.easing, "smoothstep");
+        assert!(!project.canvas.enabled);
         assert_eq!(project.canvas.background, "theme");
         assert_eq!(project.canvas.radius, 24);
+        assert!(project.exports.is_empty());
         assert_eq!(project.webcam.corner, "bottom_right");
         assert_eq!(project.source.fps, 60.0);
         assert_eq!(project.cursor.size, "medium");
         assert!(project.cursor.hide_idle);
+    }
+
+    #[test]
+    fn canvas_and_export_fields_normalize_and_roundtrip() {
+        let mut project = Project::default();
+        project.canvas.enabled = true;
+        project.canvas.background = " #AABBCC ".into();
+        project.canvas.padding = "8%".into();
+        project.canvas.radius = 500;
+        project.canvas.shadow = "LARGE".into();
+        project.canvas.image = " frame.png ".into();
+        project.exports.push(Export {
+            preset: " Vertical ".into(),
+            aspect: " 9:16 ".into(),
+            width: 1081,
+            height: 1919,
+            path: " take.vertical.mp4 ".into(),
+            created_at: " 2026-12-01T12:00:00Z ".into(),
+            extra: Map::new(),
+        });
+
+        project.normalize();
+
+        assert!(project.canvas.enabled);
+        assert_eq!(project.canvas.background, "#aabbcc");
+        assert_eq!(project.canvas.padding, "8");
+        assert_eq!(project.canvas.radius, MAX_CANVAS_RADIUS);
+        assert_eq!(project.canvas.shadow, "large");
+        assert_eq!(project.canvas.image, "frame.png");
+        let export = &project.exports[0];
+        assert_eq!(export.preset, "vertical");
+        assert_eq!(export.aspect, "9:16");
+        assert_eq!(export.width, 1082);
+        assert_eq!(export.height, 1920);
+        assert_eq!(export.path, "take.vertical.mp4");
+        assert_eq!(export.created_at, "2026-12-01T12:00:00Z");
+
+        let text = serde_json::to_string(&project).unwrap();
+        let reloaded: Project = serde_json::from_str(&text).unwrap();
+        assert_eq!(reloaded, project);
+    }
+
+    #[test]
+    fn canvas_and_export_normalization_rejects_bad_values() {
+        let mut canvas = Canvas {
+            background: "not-a-color".into(),
+            padding: "huge".into(),
+            radius: 0,
+            shadow: "hard".into(),
+            image: "bad\npath.png".into(),
+            ..Canvas::default()
+        };
+        canvas.normalize();
+        assert_eq!(canvas.background, "theme");
+        assert_eq!(canvas.padding, "medium");
+        assert_eq!(canvas.shadow, "medium");
+        assert_eq!(canvas.image, "");
+
+        let mut export = Export {
+            preset: "cinema".into(),
+            aspect: "   ".into(),
+            width: 0,
+            height: 99_999,
+            path: "bad\0path.mp4".into(),
+            ..Export::default()
+        };
+        export.normalize();
+        assert_eq!(export.preset, "custom");
+        assert_eq!(export.aspect, "16:9");
+        assert_eq!(export.width, 2);
+        assert_eq!(export.height, MAX_EXPORT_EDGE);
+        assert_eq!(export.path, "");
     }
 
     #[test]

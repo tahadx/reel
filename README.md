@@ -34,8 +34,11 @@ without stepping on each other.
 - Start the next take while earlier takes are still being saved; each save runs
   as its own job, so several can land beside a recording.
 - Recording history with previews, open in `mpv`, cut in Omacut, an actions
-  menu with rename, share, and trash, path copy, and drag-out to drop the video
-  into another app. Missing thumbnails are rebuilt from the take.
+  menu with export, rename, share, and trash, path copy, and drag-out to drop
+  the video into another app. Missing thumbnails are rebuilt from the take.
+- Share exports: render a finished take as a vertical (9:16), square (1:1), or
+  portrait (4:5) clip on a canvas that follows the active Omarchy theme, or as
+  an MP4/MKV container change or a GIF. The original take is never replaced.
 - Keyboard-first panel.
 
 ## Requirements
@@ -196,6 +199,23 @@ history from the **History** tab in the panel's navigation strip, or with
 Opening a take in `mpv` or cutting it in Omacut closes the panel; opening the
 recordings folder does too.
 
+Press `e` on a selected take, or choose **Export** from its actions menu, to
+make a share-ready clip. **Vertical**, **Square**, and **Portrait** put the take
+on a canvas using the active theme's background, with padding, rounded corners,
+and a soft shadow. **MP4** and **MKV** change the container at the source size,
+and the menu offers whichever one is the opposite of the take; **GIF** is
+silent and 15 fps. The result lands beside the take as
+`<take>.<preset>.<ext>` (or `<take>.gif`), and the original file is untouched.
+A take can export each preset once; an existing variant is disabled in the menu
+and the CLI refuses it unless `--replace` is passed. A finished export is a
+leaf: it can only be converted to the other container or **GIF**, never
+re-canvased.
+While an export renders, history shows a row for it like a take in the save
+pass; up to two exports can run at once, and finished exports appear in history
+like any other clip (including GIF), with a real cover generated before the row
+lands.
+`reel export <take> --preset vertical` does the same from a terminal.
+
 A window is recorded as its **visible screen rectangle**, not an isolated
 toplevel surface. Overlapping windows and window movement can appear in the
 take. Monitors and dragged areas record exactly those screen pixels.
@@ -215,6 +235,7 @@ take. Monitors and dragged areas record exactly those screen pixels.
 | `d` | Discard the current take (press twice) |
 | `s` | Open or close settings |
 | `a` | Open the selected take's actions menu |
+| `e` | Export the selected take for sharing |
 | `t` | Cut the selected take in Omacut |
 | `x` / `Delete` | Trash the selected take (press twice) |
 | `u` | Share the selected take with LocalSend |

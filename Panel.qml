@@ -139,6 +139,7 @@ Panel {
   property int savingHoldAttempts: 0
   property string savingHoldPath: ""
   property string savingTitleCache: ""
+  property string savingHoldSubtitle: ""
 
   readonly property var savingJobs: Model.saves(root.state)
   property var previousSavingJobs: []
@@ -155,22 +156,41 @@ Panel {
   readonly property int recentsVersion: root.service
     ? root.service.recentVersion : 0
 
+  function savingSubtitle(job) {
+    if (String((job && job.kind) || "") === "export") {
+      var preset = String((job && job.preset) || "")
+      return "Exporting " + (preset !== "" ? preset : "clip")
+    }
+    return "Saving · trimming and normalizing audio"
+  }
+
   function syncSavingRows() {
-    var labels = []
+    var rows = []
     for (var i = 0; i < root.savingJobs.length; i++) {
       var job = root.savingJobs[i]
-      labels.push(Model.savingTitle(String(job.output || job.file || "")))
+      rows.push({
+        label: Model.savingTitle(String(job.output || job.file || "")),
+        subtitle: root.savingSubtitle(job)
+      })
     }
-    if (labels.length === 0 && root.savingHold)
-      labels.push(root.savingTitleCache !== ""
-        ? root.savingTitleCache : Model.savingTitle(root.savingHoldPath))
-    if (labels.length === 0 && root.finalizing)
-      labels.push(Model.savingTitle(root.savingTakePath))
+    if (rows.length === 0 && root.savingHold)
+      rows.push({
+        label: root.savingTitleCache !== ""
+          ? root.savingTitleCache : Model.savingTitle(root.savingHoldPath),
+        subtitle: root.savingHoldSubtitle !== ""
+          ? root.savingHoldSubtitle : "Saving · trimming and normalizing audio"
+      })
+    if (rows.length === 0 && root.finalizing)
+      rows.push({
+        label: Model.savingTitle(root.savingTakePath),
+        subtitle: "Saving · trimming and normalizing audio"
+      })
 
-    var same = savingRowsModel.count === labels.length
+    var same = savingRowsModel.count === rows.length
     if (same) {
-      for (var j = 0; j < labels.length; j++) {
-        if (String(savingRowsModel.get(j).label || "") !== labels[j]) {
+      for (var j = 0; j < rows.length; j++) {
+        if (String(savingRowsModel.get(j).label || "") !== rows[j].label
+            || String(savingRowsModel.get(j).subtitle || "") !== rows[j].subtitle) {
           same = false
           break
         }
@@ -178,7 +198,8 @@ Panel {
     }
     if (same) return
     savingRowsModel.clear()
-    for (var k = 0; k < labels.length; k++) savingRowsModel.append({ label: labels[k] })
+    for (var k = 0; k < rows.length; k++)
+      savingRowsModel.append({ label: rows[k].label, subtitle: rows[k].subtitle })
   }
 
   function historyContains(path) {
@@ -189,6 +210,7 @@ Panel {
     root.savingHold = false
     root.savingHoldPath = ""
     root.savingTitleCache = ""
+    root.savingHoldSubtitle = ""
     root.savingHoldAttempts = 0
   }
 
@@ -199,6 +221,7 @@ Panel {
 
   onSavingHoldChanged: root.syncSavingRows()
   onSavingTitleCacheChanged: root.syncSavingRows()
+  onSavingHoldSubtitleChanged: root.syncSavingRows()
 
   onSavingJobsChanged: {
     var previous = root.previousSavingJobs || []
@@ -211,11 +234,15 @@ Panel {
       // save publishes no take, so it has nothing to hand off to.
       var last = previous[previous.length - 1]
       var path = String(last.output || last.file || "")
-      var failed = root.state.last && String(root.state.last.error || "") !== ""
+      // An export failure does not write a recording error, but its output is
+      // still a real history row when it lands.
+      var failed = String(last.kind || "save") !== "export"
+        && root.state.last && String(root.state.last.error || "") !== ""
       if (path !== "" && !failed) {
         root.savingHoldPath = Model.publishedPath(path)
         if (!root.historyContains(root.savingHoldPath)) {
           root.savingTitleCache = Model.savingTitle(path)
+          root.savingHoldSubtitle = root.savingSubtitle(last)
           root.savingHoldAttempts = 0
           root.savingHoldVersion = root.recentsVersion
           root.savingHold = true
@@ -634,19 +661,39 @@ Panel {
   property int takeMenuIndex: 0
   property real takeMenuX: 0
   property real takeMenuY: 0
-  // Rename swaps the action rows for one text field in the same card, so it
-  // never becomes a second modal.
+  // Rename and Export swap the action rows in the same card, so neither
+  // becomes a second modal.
   property bool takeMenuRenaming: false
+  property bool takeMenuExporting: false
+  // Export can stand alone when `e` is pressed with no menu open.
+  property bool takeMenuPrimaryVisible: true
+  property int takeMenuExportIndex: 0
+  readonly property var exportOptions:
+    Model.exportOptions(root.takeMenuRow, root.savingJobs)
+  readonly property string exportHint: {
+    var labels = []
+    for (var i = 0; i < root.exportOptions.length; i++) {
+      if (root.exportOptions[i].enabled) labels.push(root.exportOptions[i].label)
+    }
+    if (labels.length === 0) return "Already exported · Esc to close"
+    var variant = String(root.takeMenuRow ? root.takeMenuRow.variant || "" : "")
+    if (variant !== "") return "Convert to " + labels.join(" or ") + " · Esc"
+    return root.takeMenuPrimaryVisible
+      ? "Enter to export · ← back" : "Enter to export · Esc to close"
+  }
+  property string exportInFlightLabel: ""
   property string renamePath: ""
   property string renameText: ""
   property bool renameBusy: false
   readonly property real takeMenuWidth: Style.space(220)
   readonly property real takeMenuRowHeight: Style.space(30)
   readonly property real takeMenuPadding: Style.space(5)
+  readonly property real takeMenuHintHeight: Style.space(18)
   readonly property var takeMenuBorderSpec: Border.flat(root.hairline, 1)
   readonly property var takeMenuItems: [
     { key: "open", label: "Open", glyph: "󰏌", shortcut: "Enter" },
     { key: "cut", label: "Cut in Omacut", glyph: "󰆐", shortcut: "t" },
+    { key: "export", label: "Export", glyph: "󰈈", shortcut: "e" },
     { key: "share", label: "Share", glyph: "󰒗", shortcut: "u" },
     { key: "rename", label: "Rename", glyph: "󰏫", shortcut: "n" },
     {
@@ -660,15 +707,38 @@ Panel {
         && root.trashArmedPath === String(root.takeMenuRow.path || "")
     }
   ]
-  readonly property real takeMenuHeight: (root.takeMenuRenaming
-    ? Style.space(52)
-    : root.takeMenuRowHeight * root.takeMenuItems.length)
+
+  property real takeMenuExportX: 0
+  property real takeMenuExportY: 0
+
+  function takeMenuCardHeight() {
+    if (root.takeMenuRenaming) return Style.space(52)
+    return root.takeMenuRowHeight * root.takeMenuItems.length
+  }
+
+  readonly property real takeMenuHeight: root.takeMenuCardHeight()
     + root.takeMenuPadding * 2
     + Border.top(root.takeMenuBorderSpec) + Border.bottom(root.takeMenuBorderSpec)
 
-  // Rename shrinks the card; keep it anchored to the row's menu button instead
-  // of leaving it where the taller action list was placed.
+  readonly property real takeMenuExportHeight:
+    root.takeMenuRowHeight * Math.max(1, root.exportOptions.length)
+      + root.takeMenuHintHeight + Style.space(2)
+      + root.takeMenuPadding * 2
+      + Border.top(root.takeMenuBorderSpec) + Border.bottom(root.takeMenuBorderSpec)
+
+  // Rename changes the main card height; export is a second card beside it.
+  // Keep both anchored to the row's menu button.
   onTakeMenuRenamingChanged: root.placeTakeMenu()
+  onTakeMenuExportingChanged: root.placeTakeMenu()
+  onExportOptionsChanged: {
+    if (!root.takeMenuExporting) return
+    var options = root.exportOptions
+    if (root.takeMenuExportIndex >= options.length) root.takeMenuExportIndex = 0
+    if (options.length > 0 && !options[root.takeMenuExportIndex].enabled) {
+      var next = root.firstEnabledExportIndex()
+      if (next >= 0) root.takeMenuExportIndex = next
+    }
+  }
 
   // A take can be armed for a second press, but not for long.
   Timer {
@@ -1258,9 +1328,7 @@ Panel {
     var point = anchor.mapToItem(surface, 0, 0)
     var margin = Style.space(8)
     var gap = Style.space(4)
-    var height = (root.takeMenuRenaming
-      ? Style.space(52)
-      : root.takeMenuRowHeight * root.takeMenuItems.length)
+    var height = root.takeMenuCardHeight()
       + root.takeMenuPadding * 2
       + Border.top(root.takeMenuBorderSpec) + Border.bottom(root.takeMenuBorderSpec)
     var x = point.x + anchor.width - root.takeMenuWidth
@@ -1272,6 +1340,21 @@ Panel {
 
     root.takeMenuX = x
     root.takeMenuY = y
+
+    // The export card sits beside the action card, on whichever side has
+    // room. It keeps the action card open behind it.
+    var exportX = root.takeMenuPrimaryVisible
+      ? x + root.takeMenuWidth + gap
+      : x
+    if (root.takeMenuPrimaryVisible
+        && exportX + root.takeMenuWidth > surface.width - margin)
+      exportX = x - root.takeMenuWidth - gap
+    exportX = Math.max(margin,
+      Math.min(exportX, surface.width - root.takeMenuWidth - margin))
+    var exportY = Math.min(y, surface.height - root.takeMenuExportHeight - margin)
+    exportY = Math.max(margin, exportY)
+    root.takeMenuExportX = exportX
+    root.takeMenuExportY = exportY
   }
 
   function openTakeMenu(row, rowIndex, anchor) {
@@ -1286,6 +1369,9 @@ Panel {
     root.takeMenuAnchor = anchor
     root.takeMenuIndex = 0
     root.takeMenuRenaming = false
+    root.takeMenuExporting = false
+    root.takeMenuPrimaryVisible = true
+    root.takeMenuExportIndex = 0
     root.renamePath = ""
     root.renameText = ""
     root.renameBusy = false
@@ -1300,6 +1386,9 @@ Panel {
     root.takeMenuAnchor = null
     root.takeMenuIndex = 0
     root.takeMenuRenaming = false
+    root.takeMenuExporting = false
+    root.takeMenuPrimaryVisible = true
+    root.takeMenuExportIndex = 0
     root.renamePath = ""
     root.renameText = ""
     root.renameBusy = false
@@ -1308,6 +1397,7 @@ Panel {
 
   function beginRename(row) {
     if (!row || !row.path || root.renameInFlightPath !== "") return
+    root.cancelExport()
     root.renamePath = String(row.path)
     root.renameText = Model.takeStem(row.path)
     root.renameBusy = false
@@ -1350,15 +1440,132 @@ Panel {
     if (item && typeof item.openRename === "function") item.openRename()
   }
 
-  function moveTakeMenu(delta) {
-    if (!root.takeMenuOpen || delta === 0) return
-    var count = root.takeMenuItems.length
-    root.takeMenuIndex = (root.takeMenuIndex + delta + count) % count
+  function firstEnabledExportIndex() {
+    for (var i = 0; i < root.exportOptions.length; i++) {
+      if (root.exportOptions[i].enabled) return i
+    }
+    return -1
+  }
+
+  function moveTakeMenu(dx, dy) {
+    if (!root.takeMenuOpen) return
+    if (root.takeMenuExporting) {
+      // Left goes back to the action card; up/down moves the presets.
+      if (dx < 0) {
+        root.cancelExport()
+        return
+      }
+      if (dy === 0) return
+      var count = root.exportOptions.length
+      if (count === 0) return
+      var next = root.takeMenuExportIndex
+      for (var step = 0; step < count; step++) {
+        next = (next + dy + count) % count
+        if (root.exportOptions[next].enabled) {
+          root.takeMenuExportIndex = next
+          return
+        }
+      }
+      return
+    }
+    if (dy === 0) return
+    var actionCount = root.takeMenuItems.length
+    root.takeMenuIndex = (root.takeMenuIndex + dy + actionCount) % actionCount
+  }
+
+  function beginExport(showPrimary) {
+    if (!root.takeMenuOpen || !root.takeMenuRow) return
+    if (root.exportOptions.length === 0) {
+      root.setNotice("This clip has no export formats left.", true)
+      return
+    }
+    root.takeMenuPrimaryVisible = showPrimary !== false
+    for (var i = 0; i < root.takeMenuItems.length; i++) {
+      if (root.takeMenuItems[i].key === "export") {
+        root.takeMenuIndex = i
+        break
+      }
+    }
+    root.takeMenuExporting = true
+    var first = root.firstEnabledExportIndex()
+    root.takeMenuExportIndex = first >= 0 ? first : 0
+    root.placeTakeMenu()
+  }
+
+  function cancelExport() {
+    if (!root.takeMenuExporting) return
+    if (!root.takeMenuPrimaryVisible) {
+      root.closeTakeMenu()
+      return
+    }
+    root.takeMenuExporting = false
+    root.takeMenuExportIndex = 0
+    root.placeTakeMenu()
+  }
+
+  function startExport(preset) {
+    var row = root.takeMenuRow
+    if (!row || !row.path || exportProc.running) return
+    var allowed = false
+    var options = Model.exportOptions(row, root.savingJobs)
+    for (var i = 0; i < options.length; i++) {
+      if (String(options[i].key) === String(preset) && options[i].enabled) {
+        allowed = true
+        break
+      }
+    }
+    if (!allowed) {
+      root.setNotice("That export is not available for this clip.", true)
+      return
+    }
+    var command = Model.exportCommand(row.path, preset)
+    if (command.length === 0) return
+    root.exportInFlightLabel = Model.exportLabel(preset)
+    root.closeTakeMenu()
+    root.setNotice("Exporting " + root.exportInFlightLabel + "…")
+    exportProc.command = command
+    exportProc.running = true
+  }
+
+  function exportSelected() {
+    if (root.page !== "history" || root.visibleRecents.length === 0) return
+    // `e` works from the history list even before the keyboard cursor has been
+    // painted, and from a hovered row. Without this the shortcut silently did
+    // nothing when the actions menu was closed.
+    if (!root.cursorActive) {
+      if (root.focusSection !== "recents" && root.hoverSection !== "recents")
+        return
+      root.cursorActive = true
+      root.focusSection = "recents"
+      if (root.hoverSection === "recents" && root.hoverIndex > 0)
+        root.selectedIndex = Math.min(root.hoverIndex, root.visibleRecents.length)
+      else if (root.selectedIndex < 1
+          || root.selectedIndex > root.visibleRecents.length)
+        root.selectedIndex = 1
+    }
+    var index = root.selectedIndex - 1
+    if (index < 0 || index >= root.visibleRecents.length) index = 0
+    var item = takesRepeater.itemAt(index)
+    if (item && typeof item.openExportMenu === "function") item.openExportMenu()
   }
 
   function activateTakeMenu() {
     var row = root.takeMenuRow
     if (!root.takeMenuOpen || !row) return
+    if (root.takeMenuExporting) {
+      var option = root.exportOptions[root.takeMenuExportIndex]
+      if (!option) return
+      if (!option.enabled) {
+        var label = String(option.label || "This export")
+        if (String(option.detail || "") === "Exporting")
+          root.setNotice(label + " is already exporting.")
+        else
+          root.setNotice(label + " already exists. Delete it to export again.", true)
+        return
+      }
+      root.startExport(String(option.key || ""))
+      return
+    }
     var item = root.takeMenuItems[root.takeMenuIndex]
     var key = item ? String(item.key || "") : ""
     if (key === "open") {
@@ -1367,6 +1574,8 @@ Panel {
     } else if (key === "cut") {
       root.closeTakeMenu()
       root.cutTake(row)
+    } else if (key === "export") {
+      root.beginExport()
     } else if (key === "share") {
       root.closeTakeMenu()
       root.share(row)
@@ -1704,7 +1913,12 @@ Panel {
     var raw = String(text || "")
     if (root.takeMenuOpen) {
       var menuKey = raw.toLowerCase()
+      if (root.takeMenuExporting) {
+        if (menuKey === "a") root.cancelExport()
+        return
+      }
       if (menuKey === "a") root.closeTakeMenu()
+      else if (menuKey === "e") root.beginExport()
       else if (menuKey === "n" && root.takeMenuRow) root.beginRename(root.takeMenuRow)
       return
     }
@@ -1735,6 +1949,7 @@ Panel {
     else if (key === "d") root.discard()
     else if (key === "o") root.openFolder()
     else if (key === "t") root.cutSelected()
+    else if (key === "e") root.exportSelected()
     else if (key === "u") root.shareSelected()
     else if (key === "n") root.renameSelected()
     else if (key === "a") {
@@ -1980,6 +2195,7 @@ Panel {
         { key: "↑/↓", label: "Move" },
         { key: "Enter", label: "Open" },
         { key: "a", label: "Actions" },
+        { key: "e", label: "Export" },
         { key: "x", label: "Trash" },
         { key: "o", label: "Folder" },
         { key: "Esc", label: "Hide" }
@@ -2171,6 +2387,9 @@ Panel {
       root.takeMenuRow = null
       root.takeMenuIndex = 0
       root.takeMenuRenaming = false
+      root.takeMenuExporting = false
+      root.takeMenuPrimaryVisible = true
+      root.takeMenuExportIndex = 0
       root.renamePath = ""
       root.renameText = ""
       root.renameBusy = false
@@ -2181,6 +2400,7 @@ Panel {
         root.service.refresh()
       }
       Qt.callLater(root.resetScroll)
+      Qt.callLater(root.focusPanelKeys)
     } else {
       root.panelUp = false
       root.clearHover()
@@ -2456,7 +2676,7 @@ Panel {
       blocked: root.typingPrefix || root.takeMenuRenaming
 
       onMoveRequested: function(dx, dy) {
-        if (root.takeMenuOpen) root.moveTakeMenu(dy)
+        if (root.takeMenuOpen) root.moveTakeMenu(dx, dy)
         else root.moveCursor(dx, dy)
       }
       onActivateRequested: {
@@ -2464,6 +2684,8 @@ Panel {
         else root.activateCursor()
       }
       onCloseRequested: {
+        // Esc always closes the menu, whether it shows actions, export
+        // presets, or the rename field.
         if (root.takeMenuOpen) root.closeTakeMenu()
         else root.back()
       }
@@ -2941,8 +3163,10 @@ Panel {
 
                 delegate: SavingRow {
                   required property string label
+                  required property string subtitle
                   width: parent.width
                   title: label
+                  meta: subtitle
                 }
               }
 
@@ -3468,6 +3692,7 @@ Panel {
         }
 
         Rectangle {
+          visible: root.takeMenuPrimaryVisible
           x: root.takeMenuX + Style.space(2)
           y: root.takeMenuY + Style.space(5)
           width: root.takeMenuWidth
@@ -3477,6 +3702,7 @@ Panel {
         }
 
         Rectangle {
+          visible: root.takeMenuPrimaryVisible
           x: root.takeMenuX + Style.space(1)
           y: root.takeMenuY + Style.space(2)
           width: root.takeMenuWidth
@@ -3487,6 +3713,7 @@ Panel {
 
         BorderSurface {
           id: takeMenuCard
+          visible: root.takeMenuPrimaryVisible
           x: root.takeMenuX
           y: root.takeMenuY
           width: root.takeMenuWidth
@@ -3519,6 +3746,7 @@ Panel {
                 required property int index
                 width: parent.width
                 itemIndex: index
+                actionKey: String(modelData.key || "")
                 glyph: String(modelData.glyph || "")
                 label: String(modelData.label || "")
                 shortcut: String(modelData.shortcut || "")
@@ -3578,7 +3806,7 @@ Panel {
                 onAccepted: root.commitRename()
                 onBoundedPaste: root.startPaste("rename", renameInput, root.pasteLimit)
                 Keys.onEscapePressed: function(event) {
-                  root.cancelRename()
+                  root.closeTakeMenu()
                   event.accepted = true
                 }
               }
@@ -3593,6 +3821,84 @@ Panel {
               font.pixelSize: Style.font.caption
               elide: Text.ElideRight
               width: parent.width
+            }
+          }
+        }
+
+        // Export is a second card beside the action card. The action list
+        // stays visible, so the user can move left or hover another action.
+        Rectangle {
+          visible: root.takeMenuExporting
+          x: root.takeMenuExportX + Style.space(2)
+          y: root.takeMenuExportY + Style.space(5)
+          width: root.takeMenuWidth
+          height: root.takeMenuExportHeight
+          radius: Style.cornerRadius
+          color: Util.alpha("#000000", 0.28)
+        }
+
+        Rectangle {
+          visible: root.takeMenuExporting
+          x: root.takeMenuExportX + Style.space(1)
+          y: root.takeMenuExportY + Style.space(2)
+          width: root.takeMenuWidth
+          height: root.takeMenuExportHeight
+          radius: Style.cornerRadius
+          color: Util.alpha("#000000", 0.18)
+        }
+
+        BorderSurface {
+          id: exportMenuCard
+          visible: root.takeMenuExporting
+          x: root.takeMenuExportX
+          y: root.takeMenuExportY
+          width: root.takeMenuWidth
+          height: root.takeMenuExportHeight
+          color: Commons.Color.background
+          borderSpec: root.takeMenuBorderSpec
+          radius: Style.cornerRadius
+          padding: root.takeMenuPadding
+
+          MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+          }
+
+          Column {
+            anchors.fill: parent
+            anchors.leftMargin: exportMenuCard.contentLeftInset
+            anchors.rightMargin: exportMenuCard.contentRightInset
+            anchors.topMargin: exportMenuCard.contentTopInset
+            anchors.bottomMargin: exportMenuCard.contentBottomInset
+            spacing: Style.space(2)
+
+            Repeater {
+              model: root.exportOptions
+
+              TakeMenuRow {
+                required property var modelData
+                required property int index
+                width: parent.width
+                itemIndex: index
+                presetRow: true
+                enabled: modelData.enabled !== false
+                glyph: "󰈈"
+                label: String(modelData.label || "")
+                shortcut: String(modelData.detail || "")
+                selected: root.takeMenuExportIndex === index
+              }
+            }
+
+            Text {
+              width: parent.width
+              height: root.takeMenuHintHeight
+              textFormat: Text.PlainText
+              text: root.exportHint
+              color: root.dim
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.caption
+              elide: Text.ElideRight
+              verticalAlignment: Text.AlignVCenter
             }
           }
         }
@@ -3635,6 +3941,16 @@ Panel {
       root.pointerActive = false
       if (catcher.blocked) return
 
+      // Letter shortcuts follow the key's position on non-Latin layouts.
+      var text = Model.shortcutText(event.text, event.nativeScanCode)
+      // q closes an open menu before it closes the panel. Rename and the
+      // prefix field set `blocked`, so a q typed into those fields stays text.
+      if (text === "q") {
+        if (root.takeMenuOpen) root.closeTakeMenu()
+        else root.close()
+        event.accepted = true
+        return
+      }
       if (event.key === Qt.Key_Escape) {
         catcher.closeRequested()
         event.accepted = true
@@ -3646,8 +3962,6 @@ Panel {
         event.accepted = true
         return
       }
-      // Letter shortcuts follow the key's position on non-Latin layouts.
-      var text = Model.shortcutText(event.text, event.nativeScanCode)
       if (text === "h") {
         catcher.moveRequested(-1, 0)
         event.accepted = true
@@ -3693,11 +4007,22 @@ Panel {
         event.accepted = true
         return
       }
-      // Share is handled here as well as in the root key map so it works while
-      // the actions menu is open and survives any other text-key handling.
+      // Share and Export are handled here as well as in the root key map so
+      // they work while the actions menu is open and survive any other
+      // text-key handling. Export in particular must work when no menu is open
+      // and the keyboard cursor has not been painted yet.
       if (text === "u") {
         if (root.takeMenuOpen) root.closeTakeMenu()
         root.shareSelected()
+        event.accepted = true
+        return
+      }
+      if (text === "e") {
+        if (root.takeMenuOpen) {
+          if (!root.takeMenuExporting) root.beginExport()
+        } else {
+          root.exportSelected()
+        }
         event.accepted = true
         return
       }
@@ -3875,10 +4200,12 @@ Panel {
     property string shortcut: ""
     property bool selected: false
     property bool urgent: false
+    property bool presetRow: false
+    property string actionKey: ""
 
     height: root.takeMenuRowHeight
     radius: Style.cornerRadius
-    color: menuItem.selected
+    color: menuItem.selected && menuItem.enabled
       ? (menuItem.urgent ? root.urgentSoft : root.selectedFill)
       : "transparent"
     Behavior on color {
@@ -3886,7 +4213,7 @@ Panel {
     }
 
     Rectangle {
-      visible: menuItem.selected
+      visible: menuItem.selected && menuItem.enabled
       width: Math.max(1, Style.space(2))
       height: Math.max(0, parent.height - Style.space(8))
       anchors.left: parent.left
@@ -3904,7 +4231,8 @@ Panel {
       Text {
         textFormat: Text.PlainText
         text: menuItem.glyph
-        color: menuItem.urgent ? root.urgent
+        color: !menuItem.enabled ? root.dim
+          : menuItem.urgent ? root.urgent
           : menuItem.selected ? root.foreground : root.secondary
         font.family: root.fontFamily
         font.pixelSize: Style.font.body
@@ -3916,7 +4244,8 @@ Panel {
       Text {
         textFormat: Text.PlainText
         text: menuItem.label
-        color: menuItem.urgent ? root.urgent : root.foreground
+        color: !menuItem.enabled ? root.dim
+          : menuItem.urgent ? root.urgent : root.foreground
         font.family: root.fontFamily
         font.pixelSize: Style.font.body
         anchors.verticalCenter: parent.verticalCenter
@@ -3931,7 +4260,8 @@ Panel {
         width: visible ? implicitWidth : 0
         textFormat: Text.PlainText
         text: menuItem.shortcut
-        color: menuItem.urgent ? root.urgent : root.secondary
+        color: !menuItem.enabled ? root.dim
+          : menuItem.urgent ? root.urgent : root.secondary
         opacity: 0.8
         font.family: root.fontFamily
         font.pixelSize: Style.font.caption
@@ -3942,11 +4272,28 @@ Panel {
     MouseArea {
       anchors.fill: parent
       hoverEnabled: true
-      cursorShape: Qt.PointingHandCursor
-      onContainsMouseChanged: if (containsMouse && root.pointerActive) root.takeMenuIndex = menuItem.itemIndex
+      cursorShape: menuItem.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+      onContainsMouseChanged: if (containsMouse && root.pointerActive && menuItem.enabled) {
+        if (menuItem.presetRow) {
+          root.takeMenuExportIndex = menuItem.itemIndex
+          return
+        }
+        root.takeMenuIndex = menuItem.itemIndex
+        if (menuItem.actionKey === "export") root.beginExport()
+        else if (root.takeMenuExporting) root.cancelExport()
+      }
       onPositionChanged: function(mouse) { root.notePointerMotion(menuItem, mouse) }
       onClicked: {
+        if (menuItem.presetRow) {
+          root.takeMenuExportIndex = menuItem.itemIndex
+          root.activateTakeMenu()
+          return
+        }
         root.takeMenuIndex = menuItem.itemIndex
+        if (menuItem.actionKey === "export") {
+          root.beginExport()
+          return
+        }
         root.activateTakeMenu()
       }
     }
@@ -3958,6 +4305,7 @@ Panel {
   component SavingRow: Rectangle {
     id: saving
     property string title: ""
+    property string meta: "Saving · trimming and normalizing audio"
 
     implicitHeight: Style.space(56)
     radius: root.panelRadius
@@ -4031,7 +4379,7 @@ Panel {
         Text {
           width: parent.width
           textFormat: Text.PlainText
-          text: "Saving · trimming and normalizing audio"
+          text: saving.meta
           color: root.dim
           font.family: root.fontFamily
           font.pixelSize: Style.font.caption
@@ -4059,6 +4407,13 @@ Panel {
         return
       }
       root.openTakeMenu(take.row, take.rowIndex, menuButton)
+    }
+
+    function openExportMenu() {
+      root.cursorActive = true
+      root.focusSection = "recents"
+      if (!take.menuOpen) root.openTakeMenu(take.row, take.rowIndex, menuButton)
+      root.beginExport(false)
     }
 
     function openRename() {
@@ -5110,6 +5465,27 @@ Panel {
       if (code === 0) root.setNotice("Sharing with LocalSend.")
       else root.setNotice(message.replace(/^omarchy:\s*/, "")
         || "Sharing failed. Is LocalSend installed?", true)
+    }
+  }
+
+  Process {
+    id: exportProc
+    running: false
+    stdout: StdioCollector { waitForEnd: true }
+    stderr: StdioCollector { id: exportErr; waitForEnd: true }
+    onExited: function(code) {
+      var label = root.exportInFlightLabel || "take"
+      root.exportInFlightLabel = ""
+      if (code === 0) {
+        // The engine started a detached job. The exporting row in history is
+        // the progress; do not claim the clip is finished here.
+        root.setNotice("Exporting " + label + "…")
+        if (root.service) root.service.refresh()
+      } else {
+        var message = String(exportErr.text || "").trim()
+        root.setNotice(message.replace(/^reel:\s*/, "")
+          || "Export failed. See the log.", true)
+      }
     }
   }
 

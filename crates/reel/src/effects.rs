@@ -47,6 +47,12 @@ pub fn valid_color(color: &str) -> Option<String> {
 /// reads the same file Omarchy writes for the current theme rather than a
 /// private copy, so a theme switch is picked up by the next take.
 pub fn theme_accent() -> String {
+    theme_color("accent", FALLBACK_ACCENT)
+}
+
+/// Read one color role from the active Omarchy theme. The export pass uses
+/// `background` for the canvas, while click effects keep using `accent`.
+pub fn theme_color(key: &str, fallback: &str) -> String {
     let mut candidates = Vec::new();
     if let Some(state) = state_root() {
         candidates.push(state.join("omarchy/current/theme/colors.toml"));
@@ -55,11 +61,11 @@ pub fn theme_accent() -> String {
         candidates.push(home.join(".config/omarchy/current/theme/colors.toml"));
     }
     for path in candidates {
-        if let Some(color) = accent_in(&path) {
+        if let Some(color) = color_in(&path, key) {
             return color;
         }
     }
-    FALLBACK_ACCENT.into()
+    fallback.into()
 }
 
 fn state_root() -> Option<PathBuf> {
@@ -77,7 +83,7 @@ fn home_dir() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-fn accent_in(path: &Path) -> Option<String> {
+fn color_in(path: &Path, wanted: &str) -> Option<String> {
     let text = fs::read_to_string(path).ok()?;
     for line in text.lines() {
         let line = line.trim();
@@ -87,7 +93,7 @@ fn accent_in(path: &Path) -> Option<String> {
         let Some((key, value)) = line.split_once('=') else {
             continue;
         };
-        if key.trim() != "accent" {
+        if key.trim() != wanted {
             continue;
         }
         let value = value.trim().trim_matches('"').trim_matches('\'');
@@ -524,7 +530,8 @@ mod tests {
             "mode = \"dark\"\n# accent = \"#000000\"\naccent = \"#8A9A7B\"\n",
         )
         .unwrap();
-        assert_eq!(accent_in(&colors).as_deref(), Some("#8a9a7b"));
+        assert_eq!(color_in(&colors, "accent").as_deref(), Some("#8a9a7b"));
+        assert_eq!(color_in(&colors, "background"), None);
         fs::remove_dir_all(root).ok();
     }
 

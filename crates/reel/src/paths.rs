@@ -350,11 +350,14 @@ pub fn is_partial(file: &Path) -> bool {
 }
 
 fn preview_file_name(file: &Path) -> String {
-    let stem = file
+    // History scans absolute paths, while a CLI export can be handed a
+    // relative output. Canonicalize so both sides agree on the cache key.
+    let path = fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
+    let stem = path
         .file_stem()
         .map(|stem| stem.to_string_lossy())
         .unwrap_or_default();
-    format!("{stem}-{:016x}-preview.jpg", path_hash(file))
+    format!("{stem}-{:016x}-preview.jpg", path_hash(&path))
 }
 
 fn path_hash(path: &Path) -> u64 {
@@ -595,6 +598,28 @@ mod tests {
         assert_eq!(preview_file_name(one), preview_file_name(one));
         assert_ne!(preview_file_name(one), preview_file_name(two));
         assert!(preview_file_name(one).ends_with("-preview.jpg"));
+    }
+
+    #[test]
+    fn preview_names_follow_the_canonical_file() {
+        let root = std::env::temp_dir().join(format!(
+            "reel-paths-canonical-{}-{}",
+            std::process::id(),
+            now_secs()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        let real = root.join("real");
+        fs::create_dir_all(&real).unwrap();
+        let file = real.join("take.gif");
+        fs::write(&file, b"gif").unwrap();
+        let link = root.join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+
+        assert_eq!(
+            preview_file_name(&file),
+            preview_file_name(&link.join("take.gif"))
+        );
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

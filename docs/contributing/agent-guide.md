@@ -122,7 +122,7 @@ Bridge.js                service-to-widget bridge for replacement bars
 Model.js                 pure state and history helpers
 Countdown.qml            countdown overlay
 install.sh               dependency check, engine install, bar widget, binds
-crates/reel/src/         Rust engine (cli.rs, config.rs, recorder.rs, finalize.rs, render.rs)
+crates/reel/src/         Rust engine (cli.rs, config.rs, recorder.rs, finalize.rs, render.rs, export.rs)
 bin/                     lint-qml, test-qml, refresh-dist, reel
 docs/                    design.md (UI system), reference.md (CLI/config), development.md, bindings.md, contributing/agent-guide.md
 tests/                   shell and QML tests (install.test.sh)
@@ -227,5 +227,5 @@ what the fix does, and how it was verified (build, tests,
 
 ## Status
 
-- **Shipped:** settings tabs (Recording, Visuals, Shortcuts), fixed tab strip, save-pass noise reduction, countdown quarantine, history actions (open/cut/share/trash/copy path), live/manual zoom, pause/resume, cursor capture, webcam corner overlay, recording-only shortcut toast, and bar states.
+- **Shipped:** settings tabs (Recording, Visuals, Shortcuts), fixed tab strip, save-pass noise reduction, countdown quarantine, history actions (open/cut/export/share/trash/copy path), the theme canvas and share presets (`vertical`, `square`, `portrait`, `mp4`, `mkv`, `gif`), live/manual zoom, pause/resume, cursor capture, webcam corner overlay, recording-only shortcut toast, and bar states.
 - **Open:** marketplace update verification at `omacom/omarchy-plugin-marketplace#15872`, pending maintainer review.

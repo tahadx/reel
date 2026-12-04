@@ -1,4 +1,5 @@
 use crate::config;
+use crate::export;
 use crate::paths::{self, Paths};
 use crate::project;
 use crate::state;
@@ -567,6 +568,10 @@ struct Take {
     duration: f64,
     size: u64,
     mtime: i64,
+    /// The preset this file was exported with, when it is an export variant.
+    variant: String,
+    /// Preset keys whose default output already exists beside this file.
+    exports: Vec<String>,
 }
 
 /// Move a preview from an older location into the durable preview folder so
@@ -600,6 +605,7 @@ fn take_preview(paths: &Paths, file: &Path) -> Option<PathBuf> {
     adopt_preview(&paths::legacy_preview_path(file), &cached)
 }
 
+/// The takes and GIF exports in the recordings folder, newest first.
 fn recent_takes(paths: &Paths, limit: usize) -> Vec<Take> {
     let dir = config::output_dir(paths);
     let Ok(entries) = fs::read_dir(&dir) else {
@@ -618,7 +624,7 @@ fn recent_takes(paths: &Paths, limit: usize) -> Vec<Take> {
                 return None;
             }
             let ext = path.extension()?.to_string_lossy().to_ascii_lowercase();
-            if ext != "mp4" && ext != "mkv" {
+            if ext != "mp4" && ext != "mkv" && ext != "gif" {
                 return None;
             }
             // Raw captures that still carry the countdown never belong in
@@ -652,12 +658,26 @@ fn recent_takes(paths: &Paths, limit: usize) -> Vec<Take> {
                 .map(|path| path.display().to_string())
                 .unwrap_or_default();
             let size = fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
+            let variant = export::variant_of_take(&path)
+                .map(|preset| preset.key().to_string())
+                .unwrap_or_default();
+            let exports = export::Preset::ALL
+                .into_iter()
+                .filter(|preset| {
+                    export::default_output(&path, *preset).is_file()
+                        || (preset.is_container()
+                            && export::legacy_container_output(&path, *preset).is_file())
+                })
+                .map(|preset| preset.key().to_string())
+                .collect();
             Take {
                 duration: util::duration_of(&path),
                 preview,
                 size,
                 mtime,
                 path,
+                variant,
+                exports,
             }
         })
         .collect()
@@ -702,6 +722,8 @@ pub fn recent(paths: &Paths, as_json: bool, limit: usize) -> Result<()> {
                     "duration": take.duration,
                     "size": take.size,
                     "mtime": take.mtime,
+                    "variant": take.variant,
+                    "exports": take.exports,
                 })
             })
             .collect();
@@ -1694,6 +1716,91 @@ mod tests {
         assert!(!paths::is_partial(Path::new("reel-1.mp4")));
         assert!(paths::is_partial(Path::new("reel-1.part.42.mp4")));
         assert!(paths::is_partial(Path::new("reel-1.capture.mp4")));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn gif_exports_are_recent_takes() {
+        let root = temp_root("recent-gif");
+        let videos = root.join("Videos");
+        fs::create_dir_all(&videos).unwrap();
+        let paths = test_paths(&root);
+        history_config(&paths, &videos);
+        fs::write(videos.join("reel-1.gif"), b"gif").unwrap();
+        fs::write(videos.join("notes.txt"), b"not a take").unwrap();
+
+        let takes = recent_takes(&paths, 10);
+        assert_eq!(takes.len(), 1);
+        assert!(takes[0].path.ends_with("reel-1.gif"));
+        assert_eq!(takes[0].variant, "gif");
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn recent_takes_report_variants_and_existing_exports() {
+        let root = temp_root("recent-variants");
+        let videos = root.join("Videos");
+        fs::create_dir_all(&videos).unwrap();
+        let paths = test_paths(&root);
+        history_config(&paths, &videos);
+        fs::write(videos.join("reel-1.mp4"), b"take").unwrap();
+        fs::write(videos.join("reel-1.vertical.mp4"), b"vertical").unwrap();
+        fs::write(videos.join("reel-1.gif"), b"gif").unwrap();
+
+        let takes = recent_takes(&paths, 10);
+        let source = takes
+            .iter()
+            .find(|take| take.path.ends_with("reel-1.mp4"))
+            .unwrap();
+        assert_eq!(source.variant, "");
+        assert!(source.exports.contains(&"vertical".to_string()));
+        assert!(source.exports.contains(&"gif".to_string()));
+        assert!(!source.exports.contains(&"square".to_string()));
+
+        let vertical = takes
+            .iter()
+            .find(|take| take.path.ends_with("reel-1.vertical.mp4"))
+            .unwrap();
+        assert_eq!(vertical.variant, "vertical");
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn recent_takes_report_container_exports() {
+        let root = temp_root("recent-containers");
+        let videos = root.join("Videos");
+        fs::create_dir_all(&videos).unwrap();
+        let paths = test_paths(&root);
+        history_config(&paths, &videos);
+        fs::write(videos.join("reel-1.mp4"), b"take").unwrap();
+        fs::write(videos.join("reel-1.mp4.mkv"), b"mkv").unwrap();
+        fs::write(videos.join("reel-2.mkv"), b"take").unwrap();
+        fs::write(videos.join("reel-2.mkv.mp4"), b"mp4").unwrap();
+
+        let takes = recent_takes(&paths, 10);
+        let mp4_source = takes
+            .iter()
+            .find(|take| take.path.ends_with("reel-1.mp4"))
+            .unwrap();
+        assert_eq!(mp4_source.variant, "");
+        assert!(mp4_source.exports.contains(&"mkv".to_string()));
+        let mkv_export = takes
+            .iter()
+            .find(|take| take.path.ends_with("reel-1.mp4.mkv"))
+            .unwrap();
+        assert_eq!(mkv_export.variant, "mkv");
+
+        let mkv_source = takes
+            .iter()
+            .find(|take| take.path.ends_with("reel-2.mkv"))
+            .unwrap();
+        assert_eq!(mkv_source.variant, "");
+        assert!(mkv_source.exports.contains(&"mp4".to_string()));
+        let mp4_export = takes
+            .iter()
+            .find(|take| take.path.ends_with("reel-2.mkv.mp4"))
+            .unwrap();
+        assert_eq!(mp4_export.variant, "mp4");
         let _ = fs::remove_dir_all(root);
     }
 

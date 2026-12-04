@@ -4,6 +4,7 @@ mod cli;
 mod commands;
 mod config;
 mod effects;
+mod export;
 mod finalize;
 mod paths;
 mod project;
@@ -52,6 +53,8 @@ fn run() -> anyhow::Result<u8> {
         Command::Config(args) => config::run(&paths, args)?,
         Command::Preview { json, note_only } => commands::preview(&paths, json, note_only)?,
         Command::Render(args) => render::run(&paths, args)?,
+        Command::Export(args) => export::run(&paths, args)?,
+        Command::ExportJob(args) => export::run_job(&paths, args)?,
         Command::Webcams { json } => commands::webcams(json)?,
         Command::Output => commands::output(&paths),
         Command::Doctor => commands::doctor(&paths),

@@ -67,6 +67,18 @@ function object(value) {
   return value && typeof value === "object" && !Array.isArray(value) ? value : {}
 }
 
+// Arrays that cross the QML/C++ boundary can arrive as a list-like object
+// rather than a JS Array. Copy them so indexOf and friends keep working.
+function list(value) {
+  if (Array.isArray(value)) return value
+  if (value && typeof value === "object" && typeof value.length === "number") {
+    var out = []
+    for (var i = 0; i < value.length; i++) out.push(value[i])
+    return out
+  }
+  return []
+}
+
 function parseState(text) {
   var raw = object(JSON.parse(String(text || "{}") || "{}"))
   // Old builds stopped at a preflight state; treat it as idle now.
@@ -125,6 +137,8 @@ function saves(state) {
     if (file === "" && output === "") continue
     clean.push({
       id: String(job.id || ""),
+      kind: String(job.kind || "save"),
+      preset: String(job.preset || ""),
       file: file,
       output: output,
       startedAt: number(job.startedAt, 0)
@@ -704,6 +718,109 @@ function cutCommand(path, hasOmacut) {
   var value = String(path || "")
   if (value === "" || !hasOmacut) return []
   return ["omacut", value]
+}
+
+// The share presets live here so the panel and the tests agree on the labels
+// and on the exact argv. The engine owns the sizes; `detail` is only the
+// compact cue shown beside the label.
+var exportPresets = [
+  { key: "vertical", label: "Vertical", detail: "9:16" },
+  { key: "square", label: "Square", detail: "1:1" },
+  { key: "portrait", label: "Portrait", detail: "4:5" },
+  { key: "mp4", label: "MP4", detail: "container" },
+  { key: "mkv", label: "MKV", detail: "container" },
+  { key: "gif", label: "GIF", detail: "15 fps" }
+]
+
+function exportCommand(path, preset) {
+  var value = String(path || "")
+  var key = String(preset || "").trim().toLowerCase()
+  if (value === "" || key === "") return []
+  return ["reel", "export", value, "--preset", key, "--detach", "--json"]
+}
+
+function exportLabel(preset) {
+  var key = String(preset || "").trim().toLowerCase()
+  for (var i = 0; i < exportPresets.length; i++) {
+    if (exportPresets[i].key === key) return exportPresets[i].label
+  }
+  return "Take"
+}
+
+// The preset a finished export was written with, or "" for a source take.
+// Mirrors the engine: canvas variants put the preset before the extension;
+// container changes append the target container to the full source name.
+function exportVariant(path) {
+  var name = baseName(path).toLowerCase()
+  var parts = name.split(".")
+  var ext = parts.length > 1 ? parts[parts.length - 1] : ""
+  if (ext === "gif") return "gif"
+  if (ext === "mp4" || ext === "mkv") {
+    var previous = parts.length > 2 ? parts[parts.length - 2] : ""
+    if (ext === "mkv" && (previous === "mp4" || previous === "gif")) return "mkv"
+    if (ext === "mp4" && (previous === "mkv" || previous === "gif")) return "mp4"
+    var match = /\.(vertical|square|portrait|wide|web)\.(mp4|mkv)$/.exec(name)
+    if (match) return match[1]
+  }
+  return ""
+}
+
+function exportContainer(path) {
+  var name = baseName(path).toLowerCase()
+  var dot = name.lastIndexOf(".")
+  return dot > 0 ? name.slice(dot + 1) : ""
+}
+
+// What the export card may offer for this row. A finished export is a leaf:
+// only the other container and GIF remain, never its own container and never
+// a canvas. A source take keeps its canvas presets, the opposite container,
+// and GIF; an existing output or a live job disables the one that collides.
+function exportOptions(row, jobs) {
+  var data = object(row)
+  var path = String(data.path || "")
+  var variant = String(data.variant || exportVariant(path))
+  var container = exportContainer(path)
+  var existing = list(data.exports)
+  var saving = list(jobs)
+  var options = []
+
+  for (var i = 0; i < exportPresets.length; i++) {
+    var preset = exportPresets[i]
+    var key = String(preset.key)
+    if (variant !== "") {
+      var allowed = false
+      if (variant === "gif") allowed = key === "mp4" || key === "mkv"
+      else if (container === "mp4") allowed = key === "mkv" || key === "gif"
+      else if (container === "mkv") allowed = key === "mp4" || key === "gif"
+      else allowed = key === "mp4" || key === "mkv" || key === "gif"
+      if (!allowed) continue
+    } else {
+      if (key === "mp4" && container === "mp4") continue
+      if (key === "mkv" && container === "mkv") continue
+    }
+
+    var enabled = true
+    var detail = String(preset.detail || "")
+    if (existing.indexOf(key) >= 0) {
+      enabled = false
+      detail = "Exists"
+    }
+    for (var j = 0; j < saving.length; j++) {
+      var job = object(saving[j])
+      if (String(job.kind || "save") !== "export") continue
+      if (String(job.file || "") !== path) continue
+      if (String(job.preset || "") !== key) continue
+      enabled = false
+      detail = "Exporting"
+    }
+    options.push({
+      key: key,
+      label: String(preset.label || ""),
+      detail: detail,
+      enabled: enabled
+    })
+  }
+  return options
 }
 
 // `reel webcams --json` answers { "cameras": [ { id, path, label } ] }. `id`

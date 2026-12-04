@@ -74,6 +74,11 @@ pub enum Command {
     },
     /// Render a take again from its project file.
     Render(RenderArgs),
+    /// Export a take at a share preset, on a themed canvas.
+    Export(ExportArgs),
+    /// Internal: render one detached export job.
+    #[command(name = "__export", hide = true)]
+    ExportJob(ExportJobArgs),
     /// List the cameras available for the webcam corner.
     Webcams {
         #[arg(long)]
@@ -233,6 +238,51 @@ pub struct RenderArgs {
     /// Output path. Defaults to `<take-stem>.rendered.<ext>`.
     #[arg(long)]
     pub output: Option<PathBuf>,
+}
+
+#[derive(Args, Debug)]
+pub struct ExportArgs {
+    /// Take to export. Its sidecar project is used when present.
+    #[arg(value_name = "TAKE")]
+    pub take: Option<PathBuf>,
+    /// Project file to export from instead of a take.
+    #[arg(long)]
+    pub project: Option<PathBuf>,
+    /// Share preset: vertical, square, portrait, mp4, mkv, or gif.
+    #[arg(long)]
+    pub preset: String,
+    /// Output path. Defaults to `<take-stem>.<preset>.<ext>`.
+    #[arg(long)]
+    pub output: Option<PathBuf>,
+    /// Print the result as JSON.
+    #[arg(long)]
+    pub json: bool,
+    /// Start the export as a detached job and return immediately.
+    #[arg(long)]
+    pub detach: bool,
+    /// Replace an existing export variant at the output path.
+    #[arg(long)]
+    pub replace: bool,
+}
+
+#[derive(Args, Debug)]
+pub struct ExportJobArgs {
+    /// The take or raw source to export.
+    #[arg(long)]
+    pub source: PathBuf,
+    /// The sidecar project, when one exists.
+    #[arg(long)]
+    pub project: Option<PathBuf>,
+    #[arg(long)]
+    pub preset: String,
+    #[arg(long)]
+    pub output: PathBuf,
+    /// The job record the panel watches.
+    #[arg(long)]
+    pub job: String,
+    /// Replace an existing export variant at the output path.
+    #[arg(long)]
+    pub replace: bool,
 }
 
 #[derive(Args, Debug)]

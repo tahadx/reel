@@ -28,6 +28,154 @@ TestCase {
     compare(Model.cutCommand(null, true), [])
   }
 
+  function test_exportCommandUsesAPreset() {
+    compare(Model.exportCommand("/videos/reel.mp4", "vertical"), [
+      "reel", "export", "/videos/reel.mp4", "--preset", "vertical", "--detach", "--json"
+    ])
+    compare(Model.exportCommand("/videos/reel.mp4", " GIF "), [
+      "reel", "export", "/videos/reel.mp4", "--preset", "gif", "--detach", "--json"
+    ])
+    compare(Model.exportCommand("", "vertical"), [])
+    compare(Model.exportCommand("/videos/reel.mp4", ""), [])
+  }
+
+  function test_exportPresetsCarryThePanelLabels() {
+    compare(Model.exportPresets.length, 6)
+    compare(Model.exportPresets[0].key, "vertical")
+    compare(Model.exportPresets[0].label, "Vertical")
+    compare(Model.exportPresets[0].detail, "9:16")
+    compare(Model.exportPresets[3].key, "mp4")
+    compare(Model.exportPresets[3].label, "MP4")
+    compare(Model.exportPresets[4].key, "mkv")
+    compare(Model.exportPresets[4].label, "MKV")
+    compare(Model.exportLabel("vertical"), "Vertical")
+    compare(Model.exportLabel("mp4"), "MP4")
+    compare(Model.exportLabel("mkv"), "MKV")
+    compare(Model.exportLabel("gif"), "GIF")
+    compare(Model.exportLabel("unknown"), "Take")
+  }
+
+  function test_exportVariantReadsTheFileName() {
+    compare(Model.exportVariant("/videos/reel.vertical.mp4"), "vertical")
+    compare(Model.exportVariant("/videos/reel.square.mp4"), "square")
+    compare(Model.exportVariant("/videos/reel.portrait.mp4"), "portrait")
+    compare(Model.exportVariant("/videos/reel.wide.mp4"), "wide")
+    compare(Model.exportVariant("/videos/reel.web.mp4"), "web")
+    compare(Model.exportVariant("/videos/reel.vertical.mkv"), "vertical")
+    compare(Model.exportVariant("/videos/reel.mp4.mkv"), "mkv")
+    compare(Model.exportVariant("/videos/reel.mkv.mp4"), "mp4")
+    compare(Model.exportVariant("/videos/reel.gif"), "gif")
+    compare(Model.exportVariant("/videos/reel.mp4"), "")
+    compare(Model.exportVariant("/videos/reel.mkv"), "")
+  }
+
+  function test_exportOptionsKeepEverySourcePreset() {
+    var options = Model.exportOptions(
+      { path: "/videos/reel.mp4", variant: "", exports: [] }, [])
+    compare(options.length, 5)
+    compare(options[0].key, "vertical")
+    compare(options[0].enabled, true)
+    compare(options[3].key, "mkv")
+    compare(options[4].key, "gif")
+  }
+
+  function test_exportOptionsOfferTheOtherContainerForASource() {
+    var mp4 = Model.exportOptions(
+      { path: "/videos/reel.mp4", variant: "", exports: [] }, [])
+    compare(mp4[3].key, "mkv")
+    for (var i = 0; i < mp4.length; i++) compare(mp4[i].key !== "mp4", true)
+
+    var mkv = Model.exportOptions(
+      { path: "/videos/reel.mkv", variant: "", exports: [] }, [])
+    compare(mkv[3].key, "mp4")
+    for (var j = 0; j < mkv.length; j++) compare(mkv[j].key !== "mkv", true)
+  }
+
+  function test_exportOptionsDisableExistingSourceVariants() {
+    var options = Model.exportOptions({
+      path: "/videos/reel.mp4",
+      variant: "",
+      exports: ["vertical", "gif"]
+    }, [])
+    compare(options[0].key, "vertical")
+    compare(options[0].enabled, false)
+    compare(options[0].detail, "Exists")
+    compare(options[1].key, "square")
+    compare(options[1].enabled, true)
+    compare(options[3].key, "mkv")
+    compare(options[3].enabled, true)
+    compare(options[4].key, "gif")
+    compare(options[4].enabled, false)
+  }
+
+  function test_exportOptionsAcceptListLikeExports() {
+    // QVariantList from the service bridge is array-like, not a JS Array.
+    var options = Model.exportOptions({
+      path: "/videos/reel.mp4",
+      variant: "",
+      exports: { 0: "vertical", length: 1 }
+    }, [])
+    compare(options[0].key, "vertical")
+    compare(options[0].enabled, false)
+  }
+
+  function test_exportOptionsTurnAVerticalIntoTheOtherContainerOrGif() {
+    var options = Model.exportOptions({
+      path: "/videos/reel.vertical.mp4",
+      variant: "vertical",
+      exports: ["gif"]
+    }, [])
+    compare(options.length, 2)
+    compare(options[0].key, "mkv")
+    compare(options[0].enabled, true)
+    compare(options[1].key, "gif")
+    compare(options[1].enabled, false)
+  }
+
+  function test_exportOptionsNeverRepeatAContainer() {
+    var web = Model.exportOptions({
+      path: "/videos/reel.web.mp4", variant: "web", exports: []
+    }, [])
+    compare(web.length, 2)
+    compare(web[0].key, "mkv")
+    compare(web[1].key, "gif")
+
+    var mkv = Model.exportOptions({
+      path: "/videos/reel.vertical.mkv", variant: "vertical", exports: []
+    }, [])
+    compare(mkv.length, 2)
+    compare(mkv[0].key, "mp4")
+    compare(mkv[1].key, "gif")
+
+    var mp4 = Model.exportOptions({
+      path: "/videos/reel.mp4.mkv", variant: "mkv", exports: []
+    }, [])
+    compare(mp4.length, 2)
+    compare(mp4[0].key, "mp4")
+    compare(mp4[1].key, "gif")
+
+    var gif = Model.exportOptions({
+      path: "/videos/reel.gif", variant: "gif", exports: []
+    }, [])
+    compare(gif.length, 2)
+    compare(gif[0].key, "mp4")
+    compare(gif[1].key, "mkv")
+  }
+
+  function test_exportOptionsDisableALiveJob() {
+    var options = Model.exportOptions({
+      path: "/videos/reel.mp4", variant: "", exports: []
+    }, [{
+      kind: "export",
+      file: "/videos/reel.mp4",
+      preset: "vertical"
+    }])
+    compare(options[0].key, "vertical")
+    compare(options[0].enabled, false)
+    compare(options[0].detail, "Exporting")
+    compare(options[1].enabled, true)
+  }
+
   function test_savingRowShowsThePublishedName() {
     compare(Model.savingTitle("/videos/reel-2026-11-06_17-00-00.capture.mp4"),
       "reel-2026-11-06_17-00-00.mp4")
@@ -51,6 +199,19 @@ TestCase {
     compare(Model.savingLanded([take, { path: "/videos/older.mp4" }], path), true)
     compare(Model.savingLanded([take], ""), false)
     compare(Model.savingLanded(null, path), false)
+  }
+
+  function test_saveJobsKeepExportMetadata() {
+    var exports = Model.saves({
+      saves: [
+        { id: "e", kind: "export", preset: "vertical", output: "/videos/a.vertical.mp4" },
+        { id: "s", file: "/videos/b.capture.mp4", output: "/videos/b.mp4" }
+      ]
+    })
+    compare(exports[0].kind, "export")
+    compare(exports[0].preset, "vertical")
+    compare(exports[1].kind, "save")
+    compare(exports[1].preset, "")
   }
 
   function test_saveJobsAreIndependentOfTheRecordingState() {

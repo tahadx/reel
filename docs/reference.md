@@ -28,6 +28,7 @@ its own:
 | `reel config <command>` | Read or write settings |
 | `reel preview [--json] [--note-only]` | Capture a still of the focused monitor |
 | `reel render --project <path> [--output <path>]` | Render a take again from its project file |
+| `reel export <take> --preset <name> [--output <path>] [--detach] [--replace] [--json]` | Render a share clip from a take or its project |
 | `reel webcams [--json]` | List the cameras available for the webcam corner |
 | `reel output` | Print the recordings folder |
 | `reel doctor` | Check tools and print diagnostics |
@@ -425,6 +426,28 @@ save pass writes the resolved accent into `color`, so a re-render keeps the
 look it was recorded with. See [Click effects](#click-effects) for the styles
 and the exact click rules.
 
+The `canvas` object holds the share look: `enabled` (off in an ordinary take),
+`background` (`theme` or `#rrggbb`), `padding` (`none`, `small`, `medium`,
+`large`, or a percentage), `radius` (0–96), `shadow` (`none`, `small`,
+`medium`, `large`), and `image` (an optional background image beside the take).
+`enabled` is forced on for the canvas presets at export time, so an older take
+does not need to be edited before its first export.
+
+The `exports` list records generated variants:
+
+```json
+"exports": [
+  {
+    "preset": "vertical",
+    "aspect": "9:16",
+    "width": 1080,
+    "height": 1920,
+    "path": "reel-2026-12-01_12-00-00.vertical.mp4",
+    "createdAt": "2026-12-01T12:00:00Z"
+  }
+]
+```
+
 Unknown fields are preserved, and missing fields fall back to the v1 defaults.
 `trimStart` is only used by the hidden save pass; a re-render reads the saved
 take and does not trim it again.
@@ -433,6 +456,79 @@ When the project is missing or has no camera keyframes and no clicks, `reel
 render` encodes the take without a zoom or effects. It uses the same audio
 filter and validation as the save pass, and the same project and inputs produce
 the same bytes.
+
+## Share exports
+
+`reel export` puts a finished take on a canvas and encodes a clip at a share
+size. It reads the sidecar project when one exists, so the camera and click
+effects are kept. A take without a project is probed with `ffprobe` and exported
+without them.
+
+| Preset | Output | Canvas |
+| --- | --- | --- |
+| `vertical` | 1080×1920 | 9:16, padded, rounded, shadow |
+| `square` | 1080×1080 | 1:1 |
+| `portrait` | 1080×1350 | 4:5 |
+| `mp4` | source size | no canvas, the opposite container to the input |
+| `mkv` | source size | no canvas, the opposite container to the input |
+| `gif` | 720 long edge | 15 fps, silent, loops |
+
+```sh
+reel export ~/Videos/Reel/reel-2026-12-01_12-00-00.mp4 --preset vertical
+reel export ~/Videos/Reel/reel-2026-12-01_12-00-00.mkv --preset mp4
+reel export --project .reel/take.project.json --preset square --output out.mp4
+```
+
+The default output is `<take-stem>.<preset>.<ext>` beside the take
+(`<take-stem>.gif` for GIF). A container change replaces the source container
+in the name (`take.mp4` becomes `take.mkv`, and `take.mkv` becomes `take.mp4`);
+a canvas variant keeps its preset suffix (`take.vertical.mp4` becomes
+`take.vertical.mkv`). A GIF has no mp4/mkv marker to replace, so its conversion
+appends the target (`take.gif.mp4`). An export refuses to replace an existing
+variant unless `--replace` is passed; two jobs for the same output are also
+refused. The original take is never replaced.
+
+A finished export is a leaf: it can only be converted to **the other
+container** or **GIF**, and never to its own container. An MP4 export offers
+MKV and GIF; an MKV export offers MP4 and GIF; a GIF export offers MP4 and MKV.
+Re-exporting it with `vertical`, `square`, or `portrait` would add a second
+canvas around the one already baked in. The panel hides those choices for an
+export row. Source takes keep the canvas presets, the opposite container, and
+GIF; a preset whose output already exists is shown as `Exists` and disabled. A
+container change keeps the source size, so a 4K take stays 4K; the canvas
+presets still cap as before.
+
+A GIF converted to MP4 keeps its marker (`take.gif.mp4`), while an MP4-to-MKV
+change becomes `take.mkv`; neither can collide with the source's `take.mp4` or
+another container change.
+
+The panel runs exports with `--detach`: the command records a job under
+`$XDG_RUNTIME_DIR/reel/saves/` and returns immediately, and `reel status --json`
+lists it under `saves` with `kind: "export"` and its preset. History renders one
+placeholder row per live job, so several exports show at once. At most two
+exports run concurrently; a third is refused. Without `--detach` the command
+renders in the foreground and prints the output path.
+
+A finished export is a normal file in the recordings folder, so it appears in
+history — including GIF exports — and can be opened, cut, shared, or converted
+to the other container or GIF. The export writes its cover before the job
+record clears, so the row lands with a real thumbnail instead of the
+placeholder.
+
+The canvas uses the active Omarchy theme:
+`~/.local/state/omarchy/current/theme/colors.toml` (`background` for the
+canvas, `accent` for click effects). `canvas.background` accepts `theme` or a
+`#rrggbb` value; `canvas.padding` accepts `none`, `small`, `medium`, `large`,
+or a percentage (0–20); `canvas.radius` is clamped to 0–96; `canvas.shadow` is
+`none`, `small`, `medium`, or `large`.
+
+Each finished export is recorded in the project's `exports` list with its
+preset, aspect, size, path, and time. The list is a record of variants, not part
+of the take's look; `reel render` ignores it. Rounded and shadow masks are
+cached under `$XDG_RUNTIME_DIR/reel/masks/` and can be deleted at any time.
+
+If a canvas layer fails, the export falls back: the rounded mask is dropped
+first, then the shadow; a failed export never touches the take.
 
 ## Save pass
 
@@ -467,6 +563,7 @@ whole file just to trim its head.
 | `$XDG_RUNTIME_DIR/reel/next-preview-*.jpg` | Still produced by `reel preview` |
 | `$XDG_RUNTIME_DIR/reel/render-*.sendcmd` | Generated camera script; removed after a successful render |
 | `$XDG_RUNTIME_DIR/reel/render-*.ass` | Generated click-effect script; removed after a successful render |
+| `$XDG_RUNTIME_DIR/reel/masks/` | Cached rounded and shadow canvas masks; safe to delete |
 | `~/.reel/previews` | History and notification thumbnails; survives cache cleanup |
 | `~/.local/state/omarchy/reel/pending-quarantine.json` | Captures withheld from history until their countdown is moved aside |
 | `~/Videos/Reel` | Default recordings folder |

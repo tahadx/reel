@@ -593,6 +593,10 @@ earlier takes are written beside a new recording.
   key of its own. It is replaced in place by the finished take when the save
   ends: the row is held until the refreshed history carries the take, so the
   swap has no gap and nothing jumps.
+- Export jobs use the same row shape. The title is the output file and the meta
+  is `Exporting vertical` (or the preset); several export rows stack in start
+  order. The row is replaced by the finished clip when it lands, so an export
+  never appears as a normal row before it is complete.
 
 **Take row**
 
@@ -656,9 +660,28 @@ The toast is the only notification surface. It floats over the body.
 - Card: theme background, hairline border, radius `Style.cornerRadius`.
 - Depth: two black offset layers, `0.28` and `0.18`, no blur.
 - Row: glyph `20` wide, label `body`, shortcut `caption` secondary.
-- Items: `Open` (`enter`), `Cut in Omacut` (`t`), `Share` (`u`), `Rename`
-  (`n`), `Delete` (`x`). Delete arms first, then relabels to `Confirm delete` in
-  urgent ink.
+- Items: `Open` (`enter`), `Cut in Omacut` (`t`), `Export` (`e`), `Share`
+  (`u`), `Rename` (`n`), `Delete` (`x`). Delete arms first, then relabels to
+  `Confirm delete` in urgent ink.
+- Export opens a second card beside the action card, so the action list stays
+  visible behind it. It appears when the `Export` row is hovered, and it flips
+  to the left when the right edge has no room. Hovering another action closes
+  the export card without closing the action card. `←` returns to the action
+  card. `Esc` and `q` always close the whole menu, including rename and the
+  export card; with no menu open they close the panel.
+- `e` with the action card already open shows the export card beside it. `e`
+  with no menu open shows the export card **alone**, anchored where the action
+  card would be; `Esc` closes it. Its caption is `Enter to export · ← back`
+  beside the action card and `Enter to export · Esc to close` when alone.
+- The preset rows are `Vertical` `9:16`, `Square` `1:1`, `Portrait` `4:5`,
+  the opposite container (`MP4` or `MKV`), and `GIF` `15 fps`.
+- A finished export is a leaf: its card shows only the other container and
+  `GIF`, never its own container and never a canvas. The caption becomes
+  `Convert to MKV or GIF · Esc` (or `MP4 or GIF` for an MKV export, `MP4 or MKV`
+  for a GIF). Source takes keep the canvas presets, the opposite container and
+  `GIF`; a row whose output already exists, or whose job is running, is dimmed
+  and its shortcut reads `Exists` or `Exporting`. Up/down skips dimmed rows, and
+  the card height follows the remaining choices.
 - Rename replaces the item rows with one text field in the same card. The field
   is prefilled with the take's stem and selected; the recording extension never
   changes. `Enter` renames, `Esc` cancels the edit and returns to the rows.
