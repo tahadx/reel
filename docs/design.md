@@ -474,10 +474,10 @@ History included, while the body scrolls underneath it.
 
 - Height `30`; four equal tabs across the strip (`Recording`, `Visuals`,
   `History`, `Shortcuts`).
-- Label `bodySmall`; active `foreground` + bold; inactive foreground at `0.58`;
-  hover `foreground`.
+- Label `bodySmall`; active `foreground` + bold; inactive `foreground` (no dim);
+  hover only adds the underline, the label color does not change.
 - Active underline: `2` px accent, inset `Style.space(14)` from each side.
-- Hover underline: `1` px at `0.35` foreground, no fill.
+- Hover underline: `1` px at `0.5` foreground, no fill.
 - `Tab` / `Shift+Tab` cycles left to right across the four strip pages
   (`Recording`, `Visuals`, `History`, `Shortcuts`).
 - Each panel open returns to `Recording` and starts without a visible
@@ -856,7 +856,7 @@ Rules:
 | Button press scale                      | `90` ms            | OutCubic           |
 | Hover, focus, border, chip              | `120` ms           | OutCubic           |
 | Tab hover underline, trash fade         | `120` ms           | OutCubic           |
-| Tab active underline/color              | `150` ms           | OutCubic           |
+| Tab active underline                    | `150` ms           | OutCubic           |
 | Toast hide                              | `120`–`150` ms     | InCubic            |
 | Trash row collapse                      | `160` ms           | OutCubic           |
 | Toast show                              | `160`–`200` ms     | OutCubic / OutBack |

@@ -2780,17 +2780,12 @@ Panel {
                     Text {
                       textFormat: Text.PlainText
                       text: modelData.label
-                      color: settingsTabItem.active ? root.foreground
-                        : settingsTabItem.hot ? root.foreground
-                        : Util.alpha(root.foreground, 0.58)
+                      color: root.foreground
                       font.family: root.fontFamily
                       font.pixelSize: Style.font.bodySmall
                       font.letterSpacing: 0.2
                       font.bold: settingsTabItem.active
                       anchors.verticalCenter: parent.verticalCenter
-                      Behavior on color {
-                        ColorAnimation { duration: 150 }
-                      }
                     }
                   }
 
@@ -2800,7 +2795,7 @@ Panel {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: Math.max(0, parent.width - Style.space(14))
                     height: 1
-                    color: Util.alpha(root.foreground, 0.35)
+                    color: Util.alpha(root.foreground, 0.5)
                     opacity: settingsTabItem.hot && !settingsTabItem.active ? 1 : 0
                     Behavior on opacity {
                       NumberAnimation { duration: 120 }
