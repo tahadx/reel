@@ -95,7 +95,7 @@ scripts/check
 Without mise activation, prefix the Go commands with `mise exec --`.
 
 `go build ./cmd/reel` builds a host binary for local work. `scripts/check` is the
-single check list CI and the pre-push hook share:
+single check list CI runs:
 
 ```sh
 gofmt -l cmd internal
@@ -116,20 +116,9 @@ checks QML syntax; unresolved Omarchy imports are expected outside the shell.
 `scripts/test-qml` runs the QML tests in `ui/tests/` offscreen.
 `scripts/install.test.sh` exercises the installer.
 
-Enable the local hooks once:
-
-```sh
-git config core.hooksPath .githooks
-```
-
-`pre-commit` rebuilds `bin/dist` and stages the binary and fingerprint whenever
-a commit stages engine inputs, so the engine is never a separate manual commit.
-`pre-push` runs `scripts/check`; CI runs the same script and then rebuilds the
-committed engine to compare exact bytes.
-
 ## Shipped engine
 
-The pre-commit hook runs this automatically when engine inputs are staged:
+Run this before committing an engine change:
 
 ```sh
 scripts/refresh-dist
@@ -137,7 +126,7 @@ scripts/refresh-dist
 
 It builds `./cmd/reel` for linux/amd64 with `CGO_ENABLED=0`, copies the binary
 to `bin/dist/reel-native`, writes a source fingerprint, and prints its version.
-The hook stages both files in the same commit as the source change.
+Commit both files with the source change.
 
 CI is the byte-level authority. It rebuilds the committed engine on its pinned
 Go toolchain and fails unless the rebuilt bytes are identical to
@@ -146,10 +135,7 @@ summary, so the shipped binary has a public reproducibility witness tied to the
 commit. If a local build differs from the CI build, download the `reel-dist`
 artifact from that CI run and commit it.
 
-The local pre-push hook compares the source fingerprint instead of bytes,
-because host toolchains can produce different binaries. `-trimpath` and an
-empty linker build id normalize the paths and build metadata.
-
+`-trimpath` and an empty linker build id normalize the paths and build metadata.
 The static build does not depend on the host libc.
 
 The committed engine targets linux/amd64. On another architecture, build

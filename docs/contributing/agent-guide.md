@@ -106,8 +106,8 @@ Rules that follow from this:
   show `lastError`, never wait synchronously on a command.
 - **Static binary:** `bin/dist/reel-native` is built by `scripts/refresh-dist` for
   linux/amd64 with `CGO_ENABLED=0`, `-trimpath`, and an empty linker build id.
-  Its fingerprint covers `go.mod`, `go.sum`, `mise.toml`, `cmd/`, and `internal/`; pre-push
-  and CI verify exact bytes. Never hand-edit it. The rebuild step is in
+  Its fingerprint covers `go.mod`, `go.sum`, `mise.toml`, `cmd/`, and `internal/`; CI
+  verifies exact bytes. Never hand-edit it. The rebuild step is in
   Verification below.
 
 ## Repo layout
@@ -180,16 +180,16 @@ preview.png              marketplace preview (shows the panel only)
 
 ## Verification & Definition of Done
 
-A change is done only when `scripts/check` passes. It is the single list the
-pre-push hook and CI share: format, vet, tests, shellcheck, the installer test,
-QML syntax and tests, the plugin contract, and the dist fingerprint.
+A change is done only when `scripts/check` passes. It is the single list CI
+runs: format, vet, tests, shellcheck, the installer test, QML syntax and tests,
+the plugin contract, and the dist fingerprint.
 
 ```sh
 scripts/check
 ```
 
 Rebuild the shipped binary when `cmd/`, `internal/`, `go.mod`, `go.sum`, or
-`mise.toml` changed; the pre-commit hook does it for you:
+`mise.toml` changed, and commit it with the source:
 
 ```sh
 scripts/refresh-dist

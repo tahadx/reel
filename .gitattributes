@@ -3,7 +3,7 @@
 * text=auto eol=lf
 
 # The shipped x86_64 engine is a build artifact: keep it byte-exact, out of
-# diffs and merges, and marked generated in review. The pre-push gate hashes
+# diffs and merges, and marked generated in review. CI rebuilds and compares
 # this file.
 bin/dist/** binary linguist-generated
 

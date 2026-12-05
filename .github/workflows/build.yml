@@ -36,9 +36,8 @@ jobs:
             qml6-module-qtquick qml6-module-qtquick-window \
             qml6-module-qtqml-workerscript qml6-module-qttest
 
-      # One definition of green, shared with the pre-push hook: format, vet,
-      # tests, shellcheck, the installer test, QML, the plugin contract, and the
-      # dist fingerprint.
+      # One definition of green: format, vet, tests, shellcheck, the installer
+      # test, QML, the plugin contract, and the dist fingerprint.
       - name: Checks
         run: scripts/check
 

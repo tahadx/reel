@@ -1,8 +1,0 @@
-#!/bin/bash
-# Local pre-push gate: the same checks CI runs. Activate once per clone:
-#   git config core.hooksPath .githooks
-set -euo pipefail
-cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
-echo "pre-push: scripts/check"
-scripts/check
-echo "pre-push: all green"

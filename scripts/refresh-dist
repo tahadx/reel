@@ -11,8 +11,8 @@ if [[ -z "$VERSION" ]]; then
   exit 1
 fi
 
-# Fingerprint every input that can change the engine. The local pre-push hook
-# compares this value; CI rebuilds the binary itself and compares exact bytes.
+# Fingerprint every input that can change the engine. CI rebuilds the binary
+# itself and compares exact bytes.
 fingerprint() {
   local file
   {

@@ -1,6 +1,6 @@
 #!/bin/bash
-# The local check list. CI runs this script and then adds its byte-level engine
-# rebuild; the pre-push hook runs it too, so there is one definition of green.
+# The check list CI runs, with a byte-level engine rebuild after it. Run it
+# locally before pushing so there is one definition of green.
 # Every step that needs a tool the host may not have skips with a message.
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
