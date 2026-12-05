@@ -2,6 +2,7 @@ package cli
 
 import (
 	"github.com/spf13/cobra"
+	"github.com/tahadx/reel/internal/recorder"
 )
 
 func addTakeCommands(root *cobra.Command, svc *Engine) {
@@ -99,8 +100,8 @@ func addStartFlags(cmd *cobra.Command) {
 	flags.String("click-effects", "", "Click effect: off, ripple, or halo.")
 }
 
-func startArgs(cmd *cobra.Command) StartArgs {
-	return StartArgs{
+func startArgs(cmd *cobra.Command) recorder.StartArgs {
+	return recorder.StartArgs{
 		Target:            optionalString(cmd, "target"),
 		DesktopAudio:      optionalString(cmd, "desktop-audio"),
 		MicrophoneAudio:   stringAlias(cmd, "microphone-audio", "mic"),

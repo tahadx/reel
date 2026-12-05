@@ -38,8 +38,8 @@ func New(paths platform.Paths) *Service {
 	return &Service{paths: paths}
 }
 
-// Config runs one `reel config` subcommand.
-func (s *Service) Config(args Args) (platform.Result, error) {
+// Run executes one `reel config` subcommand.
+func (s *Service) Run(args Args) (platform.Result, error) {
 	switch args.Action {
 	case Path:
 		return platform.Result{Text: s.paths.Config}, nil

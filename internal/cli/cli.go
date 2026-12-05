@@ -8,35 +8,7 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
-	"github.com/tahadx/reel/internal/config"
-	"github.com/tahadx/reel/internal/export"
 	"github.com/tahadx/reel/internal/platform"
-	"github.com/tahadx/reel/internal/recorder"
-	"github.com/tahadx/reel/internal/zoom"
-)
-
-// The CLI speaks in the slices' request and result types. Keeping the aliases
-// here lets the command files stay independent of the slice package paths.
-type (
-	Result = platform.Result
-
-	ConfigAction = config.Action
-	ConfigArgs   = config.Args
-
-	StartArgs     = recorder.StartArgs
-	ExportArgs    = export.ExportArgs
-	ExportJobArgs = export.ExportJobArgs
-	RenderArgs    = export.RenderArgs
-	FinalizeArgs  = export.FinalizeArgs
-	ZoomPanArgs   = zoom.ZoomPanArgs
-)
-
-const (
-	ConfigPath  = config.Path
-	ConfigShow  = config.Show
-	ConfigInit  = config.Init
-	ConfigSet   = config.Set
-	ConfigApply = config.Apply
 )
 
 // NewRootCmd builds the command tree bound to the wired engine.
@@ -48,7 +20,7 @@ func NewRootCmd(svc *Engine, version string) *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return printResult(svc.Status.Status(false))
+			return printResult(svc.Status.Current(false))
 		},
 	}
 	root.SetVersionTemplate("{{.Name}} {{.Version}}\n")
@@ -65,7 +37,7 @@ func NewRootCmd(svc *Engine, version string) *cobra.Command {
 	return root
 }
 
-func printResult(result Result) error {
+func printResult(result platform.Result) error {
 	return writeResult(os.Stdout, result)
 }
 
@@ -78,7 +50,7 @@ func startResult(path string, err error) error {
 	if path == "" {
 		return nil
 	}
-	return printResult(Result{Text: path})
+	return printResult(platform.Result{Text: path})
 }
 
 // optionalString returns a pointer only when the flag was set.

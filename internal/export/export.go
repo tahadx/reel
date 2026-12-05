@@ -40,8 +40,8 @@ type RenderArgs struct {
 	Output  string
 }
 
-// ExportArgs carries the flags for `reel export`.
-type ExportArgs struct {
+// Args carries the flags for `reel export`.
+type Args struct {
 	Take    string
 	Project string
 	Preset  string
@@ -51,8 +51,8 @@ type ExportArgs struct {
 	Replace bool
 }
 
-// ExportJobArgs carries the flags for the internal `__export` job.
-type ExportJobArgs struct {
+// JobArgs carries the flags for the internal `__export` job.
+type JobArgs struct {
 	Source  string
 	Project string
 	Preset  string
@@ -80,9 +80,9 @@ type FinalizeArgs struct {
 	ClickEffects      string
 }
 
-// RunExport puts a finished take on a themed canvas and encodes it at the size
-// a chat, a feed, or a slide deck expects. It returns the result the CLI prints.
-func (s *Service) RunExport(ctx context.Context, args ExportArgs) (platform.Result, error) {
+// Run puts a finished take on a themed canvas and encodes it at the size a
+// chat, a feed, or a slide deck expects. It returns the result the CLI prints.
+func (s *Service) Run(ctx context.Context, args Args) (platform.Result, error) {
 	preset, ok := media.ParsePreset(args.Preset)
 	if !ok {
 		return platform.Result{}, fmt.Errorf("unknown export preset: %s", args.Preset)
@@ -165,10 +165,10 @@ func (s *Service) RunExport(ctx context.Context, args ExportArgs) (platform.Resu
 	return platform.Result{Text: output}, nil
 }
 
-// RunExportJob renders one detached export job. The job record is removed on
+// RunJob renders one detached export job. The job record is removed on
 // both success and failure so the panel never keeps a stale exporting row.
 // Everything it would print goes to the job log instead.
-func (s *Service) RunExportJob(ctx context.Context, args ExportJobArgs) error {
+func (s *Service) RunJob(ctx context.Context, args JobArgs) error {
 	preset, ok := media.ParsePreset(args.Preset)
 	if !ok {
 		return fmt.Errorf("unknown export preset: %s", args.Preset)
@@ -200,7 +200,7 @@ func (s *Service) RunExportJob(ctx context.Context, args ExportJobArgs) error {
 	return err
 }
 
-func (s *Service) resolveExport(args ExportArgs) (project.Project, string, string, error) {
+func (s *Service) resolveExport(args Args) (project.Project, string, string, error) {
 	if args.Project != "" {
 		takeProject, err := project.LoadProject(args.Project)
 		if err != nil {

@@ -51,7 +51,7 @@ func TestApplySettingsOverlaysThePatch(t *testing.T) {
 func TestConfigSetWritesAJSONValue(t *testing.T) {
 	paths := platform.ForTest(t.TempDir())
 	app := New(paths)
-	if _, err := app.Config(Args{Action: Set, Key: "fps", Value: "30"}); err != nil {
+	if _, err := app.Run(Args{Action: Set, Key: "fps", Value: "30"}); err != nil {
 		t.Fatal(err)
 	}
 	settings := LoadSettings(paths)
@@ -59,7 +59,7 @@ func TestConfigSetWritesAJSONValue(t *testing.T) {
 		t.Fatalf("fps = %d, want 30", settings.FPS)
 	}
 
-	if _, err := app.Config(Args{Action: Set, Key: "filenamePrefix", Value: "Demo"}); err != nil {
+	if _, err := app.Run(Args{Action: Set, Key: "filenamePrefix", Value: "Demo"}); err != nil {
 		t.Fatal(err)
 	}
 	settings = LoadSettings(paths)
@@ -74,17 +74,17 @@ func TestConfigSetWritesAJSONValue(t *testing.T) {
 func TestConfigInitWritesDefaultsOnlyOnce(t *testing.T) {
 	paths := platform.ForTest(t.TempDir())
 	app := New(paths)
-	if _, err := app.Config(Args{Action: Init}); err != nil {
+	if _, err := app.Run(Args{Action: Init}); err != nil {
 		t.Fatal(err)
 	}
 	if settings := LoadSettings(paths); settings.Quality != "very_high" {
 		t.Fatalf("defaults were not written: %+v", settings)
 	}
 
-	if _, err := app.Config(Args{Action: Set, Key: "fps", Value: "120"}); err != nil {
+	if _, err := app.Run(Args{Action: Set, Key: "fps", Value: "120"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := app.Config(Args{Action: Init}); err != nil {
+	if _, err := app.Run(Args{Action: Init}); err != nil {
 		t.Fatal(err)
 	}
 	if got := LoadSettings(paths).FPS; got != 120 {
@@ -95,14 +95,14 @@ func TestConfigInitWritesDefaultsOnlyOnce(t *testing.T) {
 func TestConfigPathAndShow(t *testing.T) {
 	paths := platform.ForTest(t.TempDir())
 	app := New(paths)
-	result, err := app.Config(Args{Action: Path})
+	result, err := app.Run(Args{Action: Path})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if result.Text != paths.Config {
 		t.Fatalf("path = %q, want %q", result.Text, paths.Config)
 	}
-	result, err = app.Config(Args{Action: Show})
+	result, err = app.Run(Args{Action: Show})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func TestConfigPathAndShow(t *testing.T) {
 func TestConfigApplyRejectsNonObjects(t *testing.T) {
 	app := New(platform.ForTest(t.TempDir()))
 	for _, patch := range []string{"[]", "null", "not json"} {
-		if _, err := app.Config(Args{Action: Apply, Patch: patch}); err == nil ||
+		if _, err := app.Run(Args{Action: Apply, Patch: patch}); err == nil ||
 			!strings.Contains(err.Error(), "expects a JSON object") {
 			t.Fatalf("apply(%q) error = %v", patch, err)
 		}
@@ -127,10 +127,10 @@ func TestConfigApplyRejectsNonObjects(t *testing.T) {
 func TestConfigApplyMergesAnObject(t *testing.T) {
 	paths := platform.ForTest(t.TempDir())
 	app := New(paths)
-	if _, err := app.Config(Args{Action: Set, Key: "fps", Value: "60"}); err != nil {
+	if _, err := app.Run(Args{Action: Set, Key: "fps", Value: "60"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := app.Config(Args{Action: Apply, Patch: `{"fps":30,"cursor":false}`}); err != nil {
+	if _, err := app.Run(Args{Action: Apply, Patch: `{"fps":30,"cursor":false}`}); err != nil {
 		t.Fatal(err)
 	}
 	settings := LoadSettings(paths)

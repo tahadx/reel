@@ -219,10 +219,10 @@ func (s *Service) persistTelemetry(take, source string) bool {
 	return true
 }
 
-// RunFinalize is the hidden __finalize process spawned by stop. Its job record
+// Finalize is the hidden __finalize process spawned by stop. Its job record
 // is removed on every exit path; a process that dies without reaching here is
 // cleaned by saves reconcile.
-func (s *Service) RunFinalize(ctx context.Context, args FinalizeArgs) error {
+func (s *Service) Finalize(ctx context.Context, args FinalizeArgs) error {
 	err := s.runFinalizeInner(ctx, args)
 	if err != nil && ctx.Err() != nil {
 		err = ctx.Err()

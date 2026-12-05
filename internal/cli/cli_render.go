@@ -2,6 +2,7 @@ package cli
 
 import (
 	"github.com/spf13/cobra"
+	"github.com/tahadx/reel/internal/export"
 )
 
 func addRenderCommands(root *cobra.Command, svc *Engine) {
@@ -15,7 +16,7 @@ func addRenderCommands(root *cobra.Command, svc *Engine) {
 			}
 			project, _ := cmd.Flags().GetString("project")
 			output, _ := cmd.Flags().GetString("output")
-			result, err := svc.Export.Render(cmd.Context(), RenderArgs{Project: project, Output: output})
+			result, err := svc.Export.Render(cmd.Context(), export.RenderArgs{Project: project, Output: output})
 			if err != nil {
 				return err
 			}
@@ -46,7 +47,7 @@ func addRenderCommands(root *cobra.Command, svc *Engine) {
 			autoZoom, _ := cmd.Flags().GetBool("auto-zoom")
 			autoZoomDepth, _ := cmd.Flags().GetFloat64("auto-zoom-depth")
 			clickEffects, _ := cmd.Flags().GetString("click-effects")
-			return svc.Export.RunFinalize(cmd.Context(), FinalizeArgs{
+			return svc.Export.Finalize(cmd.Context(), export.FinalizeArgs{
 				File:              file,
 				Output:            output,
 				TrimStart:         trimStart,

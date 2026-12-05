@@ -23,10 +23,10 @@ func New(paths platform.Paths, zoomSvc *zoom.Service) *Service {
 	return &Service{paths: paths, zoom: zoomSvc}
 }
 
-// StatusDocument is the document `reel status --json` prints: the take state
+// Document is the document `reel status --json` prints: the take state
 // plus the live save jobs, the last saved take, the clock, and the elapsed
 // time.
-type StatusDocument struct {
+type Document struct {
 	state.TakeState
 	Last    *state.LastTake `json:"-"`
 	Saves   []history.Job   `json:"-"`
@@ -36,7 +36,7 @@ type StatusDocument struct {
 }
 
 // MarshalJSON flattens the state and adds the derived view fields.
-func (d StatusDocument) MarshalJSON() ([]byte, error) {
+func (d Document) MarshalJSON() ([]byte, error) {
 	body, err := json.Marshal(d.TakeState)
 	if err != nil {
 		return nil, err
@@ -75,10 +75,10 @@ func (d StatusDocument) MarshalJSON() ([]byte, error) {
 	return json.Marshal(object)
 }
 
-// Status prints the current state, or the compact JSON the panel reads. It
+// Current prints the current state, or the compact JSON the panel reads. It
 // reconciles first so a state file left behind by a recorder or save pass that
 // exited on its own never keeps the shell stuck on a take.
-func (s *Service) Status(asJSON bool) platform.Result {
+func (s *Service) Current(asJSON bool) platform.Result {
 	s.Reconcile()
 	takeState := state.LoadStateOrIdle(s.paths)
 
@@ -106,9 +106,9 @@ func (s *Service) Status(asJSON bool) platform.Result {
 	return platform.Result{Text: text}
 }
 
-func (s *Service) statusDocument(takeState state.TakeState) StatusDocument {
+func (s *Service) statusDocument(takeState state.TakeState) Document {
 	now := platform.NowSecs()
-	document := StatusDocument{
+	document := Document{
 		TakeState: takeState,
 		Saves:     history.ListJobs(s.paths),
 		Now:       now,

@@ -187,8 +187,8 @@ func TestStatusJSONAddsNowElapsedActiveAndLast(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result := newStatusService(paths).Status(true)
-	document, ok := result.JSON.(StatusDocument)
+	result := newStatusService(paths).Current(true)
+	document, ok := result.JSON.(Document)
 	if !ok {
 		t.Fatalf("status JSON = %#v", result.JSON)
 	}
@@ -211,8 +211,8 @@ func TestStatusJSONTreatsNullStateAsIdle(t *testing.T) {
 	if err := os.WriteFile(paths.State, []byte("null"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	result := newStatusService(paths).Status(true)
-	document, ok := result.JSON.(StatusDocument)
+	result := newStatusService(paths).Current(true)
+	document, ok := result.JSON.(Document)
 	if !ok {
 		t.Fatalf("status JSON = %#v", result.JSON)
 	}
@@ -224,7 +224,7 @@ func TestStatusJSONTreatsNullStateAsIdle(t *testing.T) {
 func TestStatusText(t *testing.T) {
 	paths := platform.ForTest(t.TempDir())
 	writeState(t, paths, state.TakeState{Status: state.StatusIdle})
-	if got := newStatusService(paths).Status(false).Text; got != "Idle" {
+	if got := newStatusService(paths).Current(false).Text; got != "Idle" {
 		t.Fatalf("status text = %q, want Idle", got)
 	}
 	writeState(t, paths, state.TakeState{
@@ -232,7 +232,7 @@ func TestStatusText(t *testing.T) {
 		StartedAt: platform.NowSecs() - 65,
 		PID:       os.Getpid(),
 	})
-	if got := newStatusService(paths).Status(false).Text; !strings.HasPrefix(got, "Recording 00:01:0") {
+	if got := newStatusService(paths).Current(false).Text; !strings.HasPrefix(got, "Recording 00:01:0") {
 		t.Fatalf("recording text = %q", got)
 	}
 }

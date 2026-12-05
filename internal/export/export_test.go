@@ -423,11 +423,11 @@ func TestExportJobRecords(t *testing.T) {
 func TestRunExportRejectsBadInput(t *testing.T) {
 	app := &Service{paths: platform.ForTest(t.TempDir())}
 
-	if _, err := app.RunExport(t.Context(), ExportArgs{Preset: "cinema"}); err == nil ||
+	if _, err := app.Run(t.Context(), Args{Preset: "cinema"}); err == nil ||
 		!strings.Contains(err.Error(), "unknown export preset: cinema") {
 		t.Errorf("unknown preset error = %v", err)
 	}
-	if _, err := app.RunExport(t.Context(), ExportArgs{Preset: "vertical"}); err == nil ||
+	if _, err := app.Run(t.Context(), Args{Preset: "vertical"}); err == nil ||
 		!strings.Contains(err.Error(), "give a take to export, or pass --project") {
 		t.Errorf("missing take error = %v", err)
 	}
@@ -449,7 +449,7 @@ func TestRunExportRejectsBadInput(t *testing.T) {
 	if err := project.SaveProject(project.ProjectPath(take), takeProject); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := app.RunExport(t.Context(), ExportArgs{Take: take, Preset: "vertical", Output: take}); err == nil ||
+	if _, err := app.Run(t.Context(), Args{Take: take, Preset: "vertical", Output: take}); err == nil ||
 		!strings.Contains(err.Error(), "an export cannot overwrite the original take") {
 		t.Errorf("overwrite error = %v", err)
 	}
@@ -458,13 +458,13 @@ func TestRunExportRejectsBadInput(t *testing.T) {
 	if err := os.WriteFile(source, []byte("other"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := app.RunExport(t.Context(), ExportArgs{Take: take, Preset: "vertical", Output: source, Replace: true}); err == nil ||
+	if _, err := app.Run(t.Context(), Args{Take: take, Preset: "vertical", Output: source, Replace: true}); err == nil ||
 		!strings.Contains(err.Error(), "is a source take; choose another export name") {
 		t.Errorf("source output error = %v", err)
 	}
 
 	missing := filepath.Join(root, "missing", "out.vertical.mp4")
-	if _, err := app.RunExport(t.Context(), ExportArgs{Take: take, Preset: "vertical", Output: missing}); err == nil ||
+	if _, err := app.Run(t.Context(), Args{Take: take, Preset: "vertical", Output: missing}); err == nil ||
 		!strings.Contains(err.Error(), "the export folder does not exist") {
 		t.Errorf("missing folder error = %v", err)
 	}

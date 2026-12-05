@@ -2,62 +2,64 @@ package cli
 
 import (
 	"github.com/spf13/cobra"
+	"github.com/tahadx/reel/internal/platform"
+	"github.com/tahadx/reel/internal/zoom"
 )
 
 func addZoomCommands(root *cobra.Command, svc *Engine) {
 	root.AddCommand(
-		zoomStepCommand("zoom-in", "Zoom in on the pointer during recording.", svc.Zoom.ZoomIn, 0.25),
-		zoomStepCommand("zoom-out", "Zoom out during recording.", svc.Zoom.ZoomOut, 0.25),
+		zoomStepCommand("zoom-in", "Zoom in on the pointer during recording.", svc.Zoom.In, 0.25),
+		zoomStepCommand("zoom-out", "Zoom out during recording.", svc.Zoom.Out, 0.25),
 		&cobra.Command{
 			Use:   "zoom-reset",
 			Short: "Reset zoom to 1.0x (full frame) during recording.",
 			Args:  cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, args []string) error {
-				result, err := svc.Zoom.ZoomReset()
+				result, err := svc.Zoom.Reset()
 				if err != nil {
 					return err
 				}
 				return printResult(result)
 			},
 		},
-		zoomToggleCommand("zoom-toggle", svc.Zoom.ZoomToggle),
+		zoomToggleCommand("zoom-toggle", svc.Zoom.Toggle),
 		zoomStatusCommand("zoom-status", svc),
 		zoomPanCommand("zoom-pan", svc),
 	)
 
-	zoom := &cobra.Command{
+	zoomCmd := &cobra.Command{
 		Use:   "zoom",
 		Short: "Manual zoom controls.",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return printResult(svc.Zoom.ZoomStatus(false))
+			return printResult(svc.Zoom.Status(false))
 		},
 	}
-	zoom.AddCommand(
-		zoomStepCommand("in", "Zoom in on pointer during recording.", svc.Zoom.ZoomIn, 0.25),
-		zoomStepCommand("out", "Zoom out during recording.", svc.Zoom.ZoomOut, 0.25),
+	zoomCmd.AddCommand(
+		zoomStepCommand("in", "Zoom in on pointer during recording.", svc.Zoom.In, 0.25),
+		zoomStepCommand("out", "Zoom out during recording.", svc.Zoom.Out, 0.25),
 		&cobra.Command{
 			Use:   "reset",
 			Short: "Reset zoom to 1.0x (full frame).",
 			Args:  cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, args []string) error {
-				result, err := svc.Zoom.ZoomReset()
+				result, err := svc.Zoom.Reset()
 				if err != nil {
 					return err
 				}
 				return printResult(result)
 			},
 		},
-		zoomToggleCommand("toggle", svc.Zoom.ZoomToggle),
+		zoomToggleCommand("toggle", svc.Zoom.Toggle),
 		zoomStatusCommand("status", svc),
 		zoomPanCommand("pan", svc),
 	)
-	root.AddCommand(zoom)
+	root.AddCommand(zoomCmd)
 }
 
 func zoomStepCommand(
 	name, short string,
-	action func(float64) (Result, error),
+	action func(float64) (platform.Result, error),
 	fallback float64,
 ) *cobra.Command {
 	cmd := &cobra.Command{
@@ -80,7 +82,7 @@ func zoomStepCommand(
 	return cmd
 }
 
-func zoomToggleCommand(name string, action func(float64) (Result, error)) *cobra.Command {
+func zoomToggleCommand(name string, action func(float64) (platform.Result, error)) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   name + " [FACTOR]",
 		Short: "Toggle zoom between 1.0x and the configured magnification.",
@@ -108,7 +110,7 @@ func zoomStatusCommand(name string, svc *Engine) *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			asJSON, _ := cmd.Flags().GetBool("json")
-			return printResult(svc.Zoom.ZoomStatus(asJSON))
+			return printResult(svc.Zoom.Status(asJSON))
 		},
 	}
 	cmd.Flags().Bool("json", false, "Print the zoom as JSON.")
@@ -129,7 +131,7 @@ func zoomPanCommand(name string, svc *Engine) *cobra.Command {
 			fast, _ := cmd.Flags().GetBool("fast")
 			hold, _ := cmd.Flags().GetBool("hold")
 			stop, _ := cmd.Flags().GetBool("stop")
-			result, err := svc.Zoom.ZoomPan(ZoomPanArgs{
+			result, err := svc.Zoom.Pan(zoom.PanArgs{
 				Direction: direction,
 				Step:      step,
 				Fast:      fast,

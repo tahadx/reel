@@ -13,7 +13,7 @@ func addLibraryCommands(root *cobra.Command, svc *Engine) {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			asJSON, _ := cmd.Flags().GetBool("json")
-			return printResult(svc.Status.Status(asJSON))
+			return printResult(svc.Status.Current(asJSON))
 		},
 	}
 	status.Flags().Bool("json", false, "Print the state as JSON.")

@@ -2,10 +2,11 @@ package cli
 
 import (
 	"github.com/spf13/cobra"
+	"github.com/tahadx/reel/internal/export"
 )
 
 func addExportCommands(root *cobra.Command, svc *Engine) {
-	export := &cobra.Command{
+	exportCmd := &cobra.Command{
 		Use:   "export [TAKE]",
 		Short: "Export a take at a share preset, on a themed canvas.",
 		Args:  cobra.MaximumNArgs(1),
@@ -23,7 +24,7 @@ func addExportCommands(root *cobra.Command, svc *Engine) {
 			asJSON, _ := cmd.Flags().GetBool("json")
 			detach, _ := cmd.Flags().GetBool("detach")
 			replace, _ := cmd.Flags().GetBool("replace")
-			result, err := svc.Export.RunExport(cmd.Context(), ExportArgs{
+			result, err := svc.Export.Run(cmd.Context(), export.Args{
 				Take:    take,
 				Project: project,
 				Preset:  preset,
@@ -38,7 +39,7 @@ func addExportCommands(root *cobra.Command, svc *Engine) {
 			return printResult(result)
 		},
 	}
-	flags := export.Flags()
+	flags := exportCmd.Flags()
 	flags.String("project", "", "Project file to export from instead of a take.")
 	flags.String("preset", "", "Share preset: vertical, square, portrait, mp4, mkv, or gif.")
 	flags.String("output", "", "Output path. Defaults to <take-stem>.<preset>.<ext>.")
@@ -58,7 +59,7 @@ func addExportCommands(root *cobra.Command, svc *Engine) {
 			output, _ := cmd.Flags().GetString("output")
 			job, _ := cmd.Flags().GetString("job")
 			replace, _ := cmd.Flags().GetBool("replace")
-			return svc.Export.RunExportJob(cmd.Context(), ExportJobArgs{
+			return svc.Export.RunJob(cmd.Context(), export.JobArgs{
 				Source:  source,
 				Project: project,
 				Preset:  preset,
@@ -76,5 +77,5 @@ func addExportCommands(root *cobra.Command, svc *Engine) {
 	jobFlags.String("job", "", "The job record the panel watches.")
 	jobFlags.Bool("replace", false, "Replace an existing export variant.")
 
-	root.AddCommand(export, exportJob)
+	root.AddCommand(exportCmd, exportJob)
 }

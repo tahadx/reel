@@ -4,11 +4,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+
+	"github.com/tahadx/reel/internal/platform"
 )
 
-// writeResult encodes a Result for the terminal. A JSON document wins when
-// present; otherwise the human text is printed.
-func writeResult(w io.Writer, result Result) error {
+// writeResult encodes a platform result for the terminal. A JSON document wins
+// when present; otherwise the human text is printed.
+func writeResult(w io.Writer, result platform.Result) error {
 	if result.JSON != nil {
 		return writeJSON(w, result.JSON, result.Pretty)
 	}

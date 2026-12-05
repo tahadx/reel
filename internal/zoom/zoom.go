@@ -34,8 +34,8 @@ func (s *Service) logf(format string, args ...any) {
 	platform.Log(s.paths, fmt.Sprintf(format, args...))
 }
 
-// ZoomPanArgs carries the flags for `reel zoom-pan`.
-type ZoomPanArgs struct {
+// PanArgs carries the flags for `reel zoom-pan`.
+type PanArgs struct {
 	Direction string
 	Step      float64
 	Fast      bool
@@ -221,8 +221,8 @@ func zoomInTarget(current, step, capValue float64) float64 {
 	return math.Min(current+step, capValue)
 }
 
-// ZoomIn zooms in on the pointer during recording.
-func (s *Service) ZoomIn(step float64) (platform.Result, error) {
+// In applies one zoom-in step on the pointer during recording.
+func (s *Service) In(step float64) (platform.Result, error) {
 	if !s.isManualZoomActive() {
 		return platform.Result{}, nil
 	}
@@ -238,8 +238,8 @@ func (s *Service) ZoomIn(step float64) (platform.Result, error) {
 	return platform.Result{Text: fmt.Sprintf("Reel zoom: %.2fx", newZoom)}, nil
 }
 
-// ZoomOut zooms out during recording.
-func (s *Service) ZoomOut(step float64) (platform.Result, error) {
+// Out applies one zoom-out step during recording.
+func (s *Service) Out(step float64) (platform.Result, error) {
 	if !s.isManualZoomActive() {
 		return platform.Result{}, nil
 	}
@@ -255,8 +255,8 @@ func (s *Service) ZoomOut(step float64) (platform.Result, error) {
 	return platform.Result{Text: fmt.Sprintf("Reel zoom: %.2fx", newZoom)}, nil
 }
 
-// ZoomReset returns to the full frame during recording.
-func (s *Service) ZoomReset() (platform.Result, error) {
+// Reset returns to the full frame during recording.
+func (s *Service) Reset() (platform.Result, error) {
 	if !s.isManualZoomActive() {
 		return platform.Result{}, nil
 	}
@@ -276,8 +276,8 @@ func zoomToggleTarget(current, factor, capValue float64) float64 {
 	return platform.Clamp(factor, 1.1, 4.0)
 }
 
-// ZoomToggle switches between 1x and the configured magnification.
-func (s *Service) ZoomToggle(factor float64) (platform.Result, error) {
+// Toggle switches between 1x and the configured magnification.
+func (s *Service) Toggle(factor float64) (platform.Result, error) {
 	if !s.isManualZoomActive() {
 		return platform.Result{}, nil
 	}
@@ -294,8 +294,8 @@ func (s *Service) ZoomToggle(factor float64) (platform.Result, error) {
 	return platform.Result{Text: fmt.Sprintf("Reel zoom: %.2fx", newZoom)}, nil
 }
 
-// ZoomStatus reports the current compositor zoom.
-func (s *Service) ZoomStatus(asJSON bool) platform.Result {
+// Status reports the current compositor zoom.
+func (s *Service) Status(asJSON bool) platform.Result {
 	current := liveCompositorZoom()
 	if asJSON {
 		return platform.Result{JSON: map[string]any{
@@ -336,9 +336,9 @@ func (s *Service) zoomPanBounds() ([4]float64, bool) {
 	return [4]float64{float64(x), float64(y), float64(width), float64(height)}, true
 }
 
-// ZoomPan pans the zoomed view by one step, or keeps panning until the key is
+// Pan pans the zoomed view by one step, or keeps panning until the key is
 // released when Hold is set. The zoom factor is never touched.
-func (s *Service) ZoomPan(args ZoomPanArgs) (platform.Result, error) {
+func (s *Service) Pan(args PanArgs) (platform.Result, error) {
 	stopMarker := filepath.Join(s.paths.Runtime, "zoom-pan.stop")
 	holder := filepath.Join(s.paths.Runtime, "zoom-pan.pid")
 
