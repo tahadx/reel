@@ -285,7 +285,7 @@ Panel {
   readonly property bool busy: Model.isBusy(root.state)
   readonly property string outputDir: root.service && root.service.outputDir !== ""
     ? root.service.outputDir
-    : root.home + "/Videos/Reel"
+    : root.home + "/Videos/reel"
   readonly property var updateInfo: root.service && root.service.updateInfo
     ? root.service.updateInfo : Model.emptyUpdate()
   readonly property bool updateAvailable: root.updateInfo.available === true

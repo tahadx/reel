@@ -100,6 +100,12 @@ diff -u "$REPO/bin/reel-binds.lua" "$TEST_ROOT/docs-binds.lua" \
 # No trailing newline: the installer must not glue its block onto this line.
 printf '%s' "$USER_BIND" >"$BINDINGS"
 
+# An upgrade from the pre-lowercase build must move the default recordings
+# folder once, sidecars and all, and never leave the old spelling behind.
+mkdir -p -- "$HOME/Videos/Reel/.reel"
+printf 'take' >"$HOME/Videos/Reel/reel-upgrade.mp4"
+printf '{}' >"$HOME/Videos/Reel/.reel/reel-upgrade.project.json"
+
 "$REPO/install.sh" --yes >"$TEST_ROOT/install-1.log"
 
 MANIFEST_VERSION="$(sed -n 's/^[[:space:]]*"version": "\([^"]*\)".*/\1/p' "$REPO/manifest.json" | head -n 1)"
@@ -133,6 +139,11 @@ cmp -s "$REPO/install.sh" "$PLUGIN_DIR/install.sh" \
 assert_file "$PLUGIN_DIR/licenses/go/LICENSE"
 [[ "$(reel --version)" == "$WANT_VERSION" ]] \
   || fail "reel --version does not report the manifest version"
+[[ "$(reel output)" == "$HOME/Videos/reel" ]] \
+  || fail "reel output still reports the old recordings folder: $(reel output)"
+assert_file "$HOME/Videos/reel/reel-upgrade.mp4"
+assert_file "$HOME/Videos/reel/.reel/reel-upgrade.project.json"
+[[ ! -e "$HOME/Videos/Reel" ]] || fail "upgrade left the old Reel recordings folder"
 grep -qxF -- "$USER_BIND" "$BINDINGS" || fail "installer changed the user binding"
 grep -qxF -- '-- Reel: begin. Written by install.sh; delete this block to remove the binds.' \
   "$BINDINGS" || fail "installer did not add the marked block"

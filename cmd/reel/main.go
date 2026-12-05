@@ -14,6 +14,7 @@ import (
 	"github.com/tahadx/reel/internal/doctor"
 	"github.com/tahadx/reel/internal/export"
 	"github.com/tahadx/reel/internal/history"
+	"github.com/tahadx/reel/internal/migrate"
 	"github.com/tahadx/reel/internal/platform"
 	"github.com/tahadx/reel/internal/recorder"
 	"github.com/tahadx/reel/internal/status"
@@ -53,6 +54,9 @@ func main() {
 func run(ctx context.Context) error {
 	paths := platform.Discover()
 	platform.Prepare(paths)
+	// The default recordings folder was `Reel`; move it once, before any
+	// command reads the history or resolves the folder.
+	migrate.OutputFolder(paths)
 
 	zoomSvc := zoom.New(paths)
 	statusSvc := status.New(paths, zoomSvc)

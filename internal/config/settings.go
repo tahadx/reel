@@ -169,10 +169,7 @@ func (s *Settings) UnmarshalJSON(data []byte) error {
 
 // RecordingsDir is the configured recordings folder.
 func (s Settings) RecordingsDir() string {
-	if s.OutputDir != "" {
-		return platform.ExpandHome(s.OutputDir)
-	}
-	return platform.DefaultOutputDir()
+	return platform.ResolveOutputDir(s.OutputDir)
 }
 
 // NotificationsOn reports whether the user asked for desktop notifications.

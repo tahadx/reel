@@ -349,7 +349,7 @@ project schema and the keyframe fields are in
 The settings page covers all capture options and the filename prefix. History
 takes open in `mpv`; **Cut** sends the selected take to Omacut for trimming.
 
-Takes are saved in the recordings folder, `~/Videos/Reel` by default. Closing
+Takes are saved in the recordings folder, `~/Videos/reel` by default. Closing
 the panel with `q` or `Esc` does not stop an active take; use `r` or the stop
 action.
 

@@ -69,7 +69,7 @@ in `-untrimmed` or containing `.capture` or `.part.` are reserved.
 | `--codec` | `auto`, `h264`, `hevc`, `av1` | `auto` |
 | `--resolution` | `0x0`, `3840x2160`, `2560x1440`, `1920x1080`, `1280x720` | `0x0` |
 | `--container` | `mp4`, `mkv` | `mp4` |
-| `--output-dir` | folder path; `~` expands | XDG Videos `/Reel` |
+| `--output-dir` | folder path; `~` expands | XDG Videos `/reel` |
 | `--filename-prefix` | text prepended to the timestamp | empty (`reel-`) |
 | `--manual-zoom` | `on`, `off` | `on` |
 | `--auto-zoom` | `on`, `off` | `off` |
@@ -392,7 +392,7 @@ it instead of the live settings, so a hand edit is all it takes to change the
 camera and click effects and render again.
 
 ```sh
-reel render --project ~/Videos/Reel/.reel/reel-2026-11-03_12-00-00.project.json
+reel render --project ~/Videos/reel/.reel/reel-2026-11-03_12-00-00.project.json
 reel render --project .reel/take.project.json --output take-wide.mp4
 ```
 
@@ -483,8 +483,8 @@ without them.
 | `gif` | 720 long edge | 15 fps, silent, loops |
 
 ```sh
-reel export ~/Videos/Reel/reel-2026-12-01_12-00-00.mp4 --preset vertical
-reel export ~/Videos/Reel/reel-2026-12-01_12-00-00.mkv --preset mp4
+reel export ~/Videos/reel/reel-2026-12-01_12-00-00.mp4 --preset vertical
+reel export ~/Videos/reel/reel-2026-12-01_12-00-00.mkv --preset mp4
 reel export --project .reel/take.project.json --preset square --output out.mp4
 ```
 
@@ -575,12 +575,16 @@ whole file just to trim its head.
 | `$XDG_RUNTIME_DIR/reel/masks/` | Cached rounded and shadow canvas masks; safe to delete |
 | `~/.reel/previews` | History and notification thumbnails; survives cache cleanup |
 | `~/.local/state/omarchy/reel/pending-quarantine.json` | Captures withheld from history until their countdown is moved aside |
-| `~/Videos/Reel` | Default recordings folder |
-| `~/Videos/Reel/.reel` | Hidden project and telemetry sidecars for saved takes |
+| `~/Videos/reel` | Default recordings folder |
+| `~/Videos/reel/.reel` | Hidden project and telemetry sidecars for saved takes |
 
 If `XDG_RUNTIME_DIR` is unset, the runtime files live under
 `~/.local/state/omarchy/reel/run` instead. The default output folder follows
 the XDG Videos directory, so it may not be `~/Videos`.
+
+On the first run after the upgrade, Reel renames the old `~/Videos/Reel` folder
+to `~/Videos/reel` once. Takes, their sidecars, and history thumbnails move with
+it; a custom recordings folder is left alone.
 
 Takes are named `<prefix>-YYYY-MM-DD_HH-MM-SS.<container>`. While a take is
 being recorded and saved, its raw file is `<prefix>-YYYY-MM-DD_HH-MM-SS.capture.<container>`

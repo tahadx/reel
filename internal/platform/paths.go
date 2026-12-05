@@ -485,6 +485,21 @@ func Acquire(paths Paths) (*Lock, error) {
 	}
 }
 
+// TryAcquire takes the runtime lock without waiting. Background work uses this
+// so a status poll is never delayed or failed by an action that is already
+// running.
+func TryAcquire(paths Paths) (*Lock, bool) {
+	file, err := os.OpenFile(paths.Lock, os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return nil, false
+	}
+	if err := unix.Flock(int(file.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		_ = file.Close()
+		return nil, false
+	}
+	return &Lock{file: file}, true
+}
+
 func (l *Lock) Close() error {
 	return l.file.Close()
 }

@@ -177,10 +177,7 @@ func resolveSettings(paths platform.Paths, options StartArgs) *config.Settings {
 		"mp4",
 		[]string{"mp4", "mkv"},
 	)
-	settings.OutputDir = platform.ExpandHome(overrideString(options.OutputDir, settings.OutputDir))
-	if settings.OutputDir == "" {
-		settings.OutputDir = platform.DefaultOutputDir()
-	}
+	settings.OutputDir = platform.ResolveOutputDir(overrideString(options.OutputDir, settings.OutputDir))
 	settings.FilenamePrefix = overrideString(options.FilenamePrefix, settings.FilenamePrefix)
 	settings.ManualZoom = overrideSwitch(options.ManualZoom, settings.ManualZoom)
 
