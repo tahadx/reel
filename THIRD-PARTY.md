@@ -5,13 +5,13 @@ third-party Go module in the engine's build graph, plus the Go standard
 library, to its version, license, and the original license text shipped under
 `licenses/`.
 
-Toolchain: Go 1.27.3, `CGO_ENABLED=0`, `GOOS=linux`, `GOARCH=amd64`.
+Toolchain: Go 1.27.4, `CGO_ENABLED=0`, `GOOS=linux`, `GOARCH=amd64`.
 
 Reel's own code is MIT, see `LICENSE`.
 
 | Component | Version | License | License files |
 | --- | --- | --- | --- |
-| Go standard library | 1.27.3 | BSD-3-Clause | [LICENSE](licenses/go/LICENSE) |
+| Go standard library | 1.27.4 | BSD-3-Clause | [LICENSE](licenses/go/LICENSE) |
 | `github.com/spf13/cobra` | 1.10.2 | Apache-2.0 | [LICENSE.txt](licenses/cobra/LICENSE.txt) |
 | `github.com/spf13/pflag` | 1.0.9 | BSD-3-Clause | [LICENSE](licenses/pflag/LICENSE) |
 | `github.com/inconshreveable/mousetrap` | 1.1.0 | Apache-2.0 | [LICENSE](licenses/mousetrap/LICENSE) |

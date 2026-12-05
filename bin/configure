@@ -49,24 +49,24 @@ fi
 # format error) before it is linked into the user's PATH.
 if [[ ! -e "$DIST" ]]; then
   echo "reel: no shipped engine at $DIST" >&2
-  echo "reel: this plugin is built for linux-x86_64; build it with bin/refresh-dist" >&2
+  echo "reel: this plugin is built for linux-x86_64; build it with scripts/refresh-dist" >&2
   exit 1
 fi
 if [[ ! -x "$DIST" ]]; then
   echo "reel: the shipped engine is not executable at $DIST" >&2
-  echo "reel: reinstall the plugin, or run bin/refresh-dist" >&2
+  echo "reel: reinstall the plugin, or run scripts/refresh-dist" >&2
   exit 1
 fi
 
 if ! VERSION_OUTPUT="$("$DIST" --version 2>/dev/null)"; then
   echo "reel: cannot execute $DIST on this machine" >&2
-  echo "reel: this plugin is built for linux-x86_64; build it with bin/refresh-dist" >&2
+  echo "reel: this plugin is built for linux-x86_64; build it with scripts/refresh-dist" >&2
   exit 1
 fi
 GOT_VERSION="$(printf '%s\n' "$VERSION_OUTPUT" | head -n 1)"
 if [[ "$GOT_VERSION" != "reel $MANIFEST_VERSION" ]]; then
   echo "reel: shipped engine reports [$GOT_VERSION] but the plugin is $MANIFEST_VERSION" >&2
-  echo "reel: reinstall the plugin, or run bin/refresh-dist" >&2
+  echo "reel: reinstall the plugin, or run scripts/refresh-dist" >&2
   exit 1
 fi
 

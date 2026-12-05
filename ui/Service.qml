@@ -344,7 +344,7 @@ Item {
     onTriggered: if (!root.configured || root.configureFailed) root.startConfigure()
   }
 
-  // State is read through `reel status --json`, whose Rust reader is bounded,
+  // State is read through `reel status --json`, whose Go reader is bounded,
   // instead of pulling state.json straight into the shell. Poll slowly while
   // nothing runs, and once a second while a take or save job is live so the
   // bar clock and saving rows stay honest. The FileView below turns the
@@ -361,7 +361,7 @@ Item {
   // The engine writes state.json on every transition (select, warmup,
   // countdown, recording, pause). Watching it lets the bar and panel react in
   // milliseconds instead of waiting up to five seconds for the next poll.
-  // The content still comes from `reel status`, whose Rust reader is bounded.
+  // The content still comes from `reel status`, whose Go reader is bounded.
   FileView {
     id: stateFile
     path: root.statePath
