@@ -10,7 +10,6 @@ import (
 	"syscall"
 
 	"github.com/tahadx/reel/internal/cli"
-	"github.com/tahadx/reel/internal/config"
 	"github.com/tahadx/reel/internal/doctor"
 	"github.com/tahadx/reel/internal/export"
 	"github.com/tahadx/reel/internal/history"
@@ -65,7 +64,6 @@ func run(ctx context.Context) error {
 
 	engine := &cli.Engine{
 		Paths:    paths,
-		Config:   config.New(paths),
 		Doctor:   doctor.New(paths),
 		Export:   exportSvc,
 		History:  history.New(paths),

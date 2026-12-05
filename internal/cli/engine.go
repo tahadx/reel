@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"github.com/tahadx/reel/internal/config"
 	"github.com/tahadx/reel/internal/doctor"
 	"github.com/tahadx/reel/internal/export"
 	"github.com/tahadx/reel/internal/history"
@@ -17,7 +16,6 @@ import (
 // so every dependency is explicit at the process entry point.
 type Engine struct {
 	Paths    platform.Paths
-	Config   *config.Service
 	Doctor   *doctor.Service
 	Export   *export.Service
 	History  *history.Service

@@ -32,6 +32,26 @@ func TestLoadSettingsCoercesShellText(t *testing.T) {
 	}
 }
 
+func TestApplySettingsOverlaysThePatch(t *testing.T) {
+	paths := platform.ForTest(t.TempDir())
+	if err := SaveSettings(paths, Settings{FPS: 60, OutputDir: "/videos"}); err != nil {
+		t.Fatal(err)
+	}
+	settings, err := ApplySettings(paths, map[string]any{"fps": 30, "cursor": false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.FPS != 30 {
+		t.Fatalf("fps = %d, want 30", settings.FPS)
+	}
+	if settings.OutputDir != "/videos" {
+		t.Fatalf("outputDir = %q, want /videos", settings.OutputDir)
+	}
+	if settings.Cursor {
+		t.Fatal("cursor = true, want false")
+	}
+}
+
 func TestSettingsKeepUnknownKeys(t *testing.T) {
 	paths := platform.ForTest(t.TempDir())
 	body := `{"fps":30,"futureOption":{"enabled":true}}`
