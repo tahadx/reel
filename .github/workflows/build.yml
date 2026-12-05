@@ -19,12 +19,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@master
+      - uses: jdx/mise-action@v2
         with:
-          toolchain: 1.99.1
-          components: rustfmt, clippy
-          targets: x86_64-unknown-linux-musl
+          version: 2026.12.1
+          install: true
+          cache: true
 
+      # The Qt tools and shellcheck must exist before scripts/check runs its
+      # shell, QML, and plugin steps. scripts/check skips them when absent, which
+      # is what a bare development host gets.
       - name: Install lint tools
         run: |
           sudo apt-get update
@@ -33,57 +36,23 @@ jobs:
             qml6-module-qtquick qml6-module-qtquick-window \
             qml6-module-qtqml-workerscript qml6-module-qttest
 
-      # rustfmt first: formatting drift is the cheapest failure to fix.
-      - name: Formatting
-        run: cargo fmt --check -p reel
+      # One definition of green, shared with the pre-push hook: format, vet,
+      # tests, shellcheck, the installer test, QML, the plugin contract, and the
+      # dist fingerprint.
+      - name: Checks
+        run: scripts/check
 
-      - name: Check
-        run: cargo check -p reel --all-targets
-
-      # Keep warnings denied before a task counts as done.
-      - name: Clippy
-        run: cargo clippy -p reel --all-targets -- -D warnings
-
-      - name: Tests
-        run: cargo test --workspace
-
-      - name: Shell lint
-        run: |
-          shellcheck -x \
-            install.sh \
-            bin/configure bin/uninstall bin/refresh-dist \
-            bin/lint-qml bin/test-qml bin/reel bin/clipboard \
-            tests/install.test.sh
-
-      - name: Installer and uninstaller reruns
-        run: bash tests/install.test.sh
-
-      - name: QML syntax
-        run: bin/lint-qml
-
-      - name: QML geometry tests
-        run: bin/test-qml
-
-      - name: Plugin contract
-        run: |
-          if command -v omarchy >/dev/null 2>&1; then
-            omarchy plugin validate .
-          else
-            echo "omarchy not available; checking the manifest contract directly."
-            python3 -c "import json; m = json.load(open('manifest.json')); assert m['schemaVersion'] == 1 and m['id'] and m['entryPoints']"
-          fi
-
-      # A committed engine that no longer matches crates/ would ship the wrong
-      # recorder. The pinned rust-lld build is byte-reproducible, so CI rebuilds
-      # from the checkout and compares the exact bytes.
+      # A committed engine that no longer matches cmd/ or internal/ would ship
+      # the wrong recorder. The pinned Go toolchain and -trimpath build are
+      # byte-reproducible, so CI rebuilds and compares the exact bytes.
       - name: Dist freshness
         run: |
           set -euo pipefail
           before=$(sha256sum bin/dist/reel-native | cut -d' ' -f1)
-          bin/refresh-dist
+          scripts/refresh-dist
           after=$(sha256sum bin/dist/reel-native | cut -d' ' -f1)
           if [ "$before" != "$after" ]; then
-            echo "::error::bin/dist/reel-native is stale. Run bin/refresh-dist and commit the result."
+            echo "::error::bin/dist/reel-native is stale. Run scripts/refresh-dist and commit the result."
             exit 1
           fi
           echo "### Engine SHA-256" >> "$GITHUB_STEP_SUMMARY"

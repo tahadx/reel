@@ -1,9 +1,9 @@
 # Hyprland bindings
 
 Reel does not need any Hyprland bindings: the bar widget, the panel, and
-touchpad pinch zoom all work without them. The installer can add the bindings
-below to `~/.config/hypr/bindings.lua`; this page is the same marked block for
-anyone who prefers to add them by hand.
+touchpad pinch zoom all work without them. The installer writes the block below
+to `~/.config/hypr/bindings.lua`; it lives in `bin/reel-binds.lua`, and this page
+repeats it for anyone who prefers to add the bindings by hand.
 
 ## Add them by hand
 

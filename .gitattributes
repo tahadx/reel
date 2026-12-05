@@ -1,5 +1,5 @@
 # Reel targets Linux only. Keep every text file LF in the repository and on
-# checkout so shell, Rust, QML, and JSON files cannot drift to CRLF.
+# checkout so shell, Go, QML, and JSON files cannot drift to CRLF.
 * text=auto eol=lf
 
 # The shipped x86_64 engine is a build artifact: keep it byte-exact, out of
@@ -12,14 +12,13 @@ bin/dist/** binary linguist-generated
 
 # Generated or prose-only files: keep them out of language statistics and let
 # generated-file handling collapse them in review.
-Cargo.lock linguist-generated
 .github/** linguist-vendored
 
-# Third-party notices are vendored verbatim for redistribution. Their bulk (the
-# Rust COPYRIGHT-library.html alone is 1.5 MB) must not make GitHub label the
-# project HTML.
+# Third-party notices are vendored verbatim for redistribution. Their bulk must
+# not make GitHub label the project HTML.
 licenses/** linguist-vendored
 
 # Tests are development-only: keep them out of language statistics. They remain
 # in the working tree and in CI.
-tests/** linguist-detectable=false
+scripts/install.test.sh linguist-detectable=false
+ui/tests/** linguist-detectable=false

@@ -11,8 +11,8 @@
     "service"
   ],
   "entryPoints": {
-    "barWidget": "Panel.qml",
-    "service": "Service.qml"
+    "barWidget": "ui/Panel.qml",
+    "service": "ui/Service.qml"
   },
   "barWidget": {
     "displayName": "Reel",
@@ -228,7 +228,7 @@
           "off"
         ],
         "defaultValue": "on",
-        "description": "Allows live magnifier zoom with keyboard shortcuts (Ctrl+Alt + =/-), Ctrl+Scroll during a take, or touchpad pinch gestures."
+        "description": "Zoom during a take with keyboard shortcuts (Ctrl+Alt + =/-), Ctrl+Scroll, or touchpad pinch. Requires Record the pointer: the compositor magnifies live, so it needs the pointer to stay visible."
       },
       {
         "key": "autoZoom",
@@ -239,7 +239,7 @@
           "on"
         ],
         "defaultValue": "off",
-        "description": "Zoom the saved take toward the places you clicked. Built from the take's pointer telemetry during the save pass; the pointer is still recorded in this version."
+        "description": "Zoom the saved take toward the places you clicked. Built from the take's pointer telemetry during the save pass, so it works even when the pointer is hidden."
       },
       {
         "key": "clickEffects",
@@ -251,7 +251,7 @@
           "halo"
         ],
         "defaultValue": "off",
-        "description": "Draw a premium accent effect at each click in the saved take: a soft ripple or a lens-like halo. Built from the take's pointer telemetry during the save pass."
+        "description": "Draw a premium accent effect at each click in the saved take: a soft ripple or a lens-like halo. Requires Record the pointer on; the engine leaves it off while the pointer is hidden."
       },
       {
         "key": "showShortcuts",

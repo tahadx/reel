@@ -19,7 +19,8 @@ without stepping on each other.
 - Pause and resume without ending the file (GPU takes; the CPU fallback records
   continuously).
 - Manual zoom during a take with touchpad pinch, `Ctrl+Alt` keyboard binds, or
-  `Ctrl+Scroll`, capped at 2× by default.
+  `Ctrl+Scroll`, capped at 2× by default; it is enabled while **Record the
+  pointer** is on.
 - Optional auto zoom in the save pass: clicks become camera blocks that use the
   same spring as manual zoom, and every take with telemetry writes an editable
   `project.json` into a hidden `.reel/` folder for re-rendering.
@@ -245,8 +246,10 @@ take. Monitors and dragged areas record exactly those screen pixels.
 
 ### Zoom during a take
 
-Manual zoom is on by default (Settings → **Manual zoom**). It only acts while a
-take is recording; pausing or stopping resets the view to 1×.
+Manual zoom is on by default (Settings → **Manual zoom**). It needs **Record the
+pointer** on, because the compositor magnifies the screen live; with the pointer
+off the row is disabled and the take records at 1×. It only acts while a take is
+recording; pausing or stopping resets the view to 1×.
 
 - Touchpad pinch zooms at the pointer. Once already zoomed, a pinch that reads
   as a pan moves the viewport instead of changing the factor. With the opt-in
@@ -288,33 +291,41 @@ save pass, before the take is normalized. It only runs for takes that captured
 the microphone. It uses FFmpeg's noise reduction, so EasyEffects is not
 required.
 
-**Record the pointer** lives in Settings → **Visuals** and controls pointer
-capture. When it is on, Reel also keeps
-local pointer telemetry for later save-pass work. That needs read access to
-`/dev/input`; add your user to the `input` group and log in again. If the
-devices cannot be read, the take still records without pointer telemetry.
+**Record the pointer** lives in Settings → **Visuals** and controls whether the
+pointer appears in the take. Reel keeps local pointer telemetry for later
+save-pass work whenever the pointer is on or **Auto zoom** is on. **Manual zoom**
+and **Click effects** need the pointer, so they are disabled while it is off.
+That needs read access to `/dev/input`; add your user to the `input` group and
+log in again. If the devices cannot be read, the take still records without
+pointer telemetry.
 
 **Auto zoom** sits below **Manual zoom** in Settings → **Visuals**, a single
 on/off switch that is off by default. Turn it on and a press starts a short 2×
 zoom block; a drag that begins with the press is followed smoothly until the
-pointer settles. Every button press inside the capture counts, so selecting
-text, moving a window, or scrubbing a slider zooms and keeps the pointer in
-frame. Clicks outside a window or area take are ignored, and the zoomed crop is
-always clamped inside the capture. When a press only focuses a window, the
-block follows the part of the screen that changes — the text you are typing and
-the caret next to it — instead of zooming into an empty area.
-The pointer is still recorded in this version and scales with the zoom. Reel
-needs read access to `/dev/input` to see the clicks; without it the take still
-saves, just without the automatic zoom. If the camera pass itself fails, the
-take is still saved without the zoom and the reason stays in the recorder log.
+pointer settles. The block eases in over 0.6 s on the same spring as manual
+zoom; the move starts 0.6 s before the click and lands on it, so it glides
+instead of snapping. Every
+button press inside the capture counts, so selecting text, moving a window, or
+scrubbing a slider zooms and keeps the action in frame. Clicks outside a window
+or area take are ignored, and the zoomed crop is always clamped inside the
+capture. When a press only focuses a window, the block follows the part of the
+screen that changes — the text you are typing and the caret next to it —
+instead of zooming into an empty area.
+The zoom works whether or not the pointer is shown; **Record the pointer**
+controls only the visible pointer. Reel needs read access to `/dev/input` to see
+the clicks; without it the take still saves, just without the automatic zoom.
+If the camera pass itself fails, the take is still saved without the zoom and
+the reason stays in the recorder log.
 
-**Click effects** sits below **Auto zoom** in Settings → **Visuals**. It is off
-by default; pick **Ripple** or **Halo** to draw a premium theme-accent effect at
-every click in the saved file. Ripple is the signature ring and glow, Halo is a
-soft lens-like bloom. Effects are drawn for short taps — released within 280 ms
-and within 15 px — so a drag zooms without drawing an effect. The effects are
-built in the save pass from the same pointer telemetry as auto zoom, need
-**Record the pointer** on, and follow the camera when a click zooms. The active
+**Click effects** sits below **Record the pointer** in the Pointer section of
+Settings → **Visuals**. It is off by default; pick **Ripple** or **Halo** to
+draw a premium theme-accent effect at every click in the saved file. Ripple is
+the signature ring and glow, Halo is a soft lens-like bloom. The row is disabled
+while **Record the pointer** is off, and the engine leaves the effect off for
+those takes. Effects are drawn for short taps — released within 280 ms and
+within 15 px — so a drag zooms without drawing an effect. The effects are built
+in the save pass from the same pointer telemetry as auto zoom, run when
+**Click effects** is on, and follow the camera when a click zooms. The active
 Omarchy accent is used, with a dark hairline so the effect reads on both light
 and dark content. The choice is stored in the take's `project.json`, so
 `reel render` reproduces the same effect even after a theme change.
@@ -347,22 +358,24 @@ action.
 Build and test from the repository root:
 
 ```sh
-cargo build --release
-cargo test --workspace
-bin/lint-qml
-bin/test-qml
+mise install
+go build ./cmd/reel
+scripts/check
 ```
 
-The plugin ships `bin/dist/reel-native`, so users do not need a Rust toolchain.
+The Go version is pinned in `mise.toml`; without mise activation, prefix the Go
+commands with `mise exec --`.
+
+The plugin ships `bin/dist/reel-native`, so users do not need a Go toolchain.
 [Development](docs/development.md) covers the prebuilt engine and
-`bin/refresh-dist`. Agent instructions live in
+`scripts/refresh-dist`. Agent instructions live in
 [docs/contributing/agent-guide.md](docs/contributing/agent-guide.md); they are
 not a root `AGENTS.md`/`CLAUDE.md` because the plugin directory is copied
 verbatim at install time.
 
 ## License
 
-Reel is MIT. The static engine also links third-party crates, the Rust standard
-library, and musl; their notices are mapped in
+Reel is MIT. The static engine also links third-party Go modules and the Go
+standard library; their notices are mapped in
 [THIRD-PARTY.md](THIRD-PARTY.md) and shipped under `licenses/`. The development
 install copies the notices into the installed plugin tree.

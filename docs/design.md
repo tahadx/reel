@@ -6,7 +6,7 @@ decorated for its own sake: hierarchy comes from spacing, type, hairline
 structure, and short motion.
 
 This is the shared reference for Reel's interface. It describes the design
-system that Reel ships today, and `Panel.qml` and `Countdown.qml` are the
+system that Reel ships today, and `ui/Panel.qml` and `ui/Countdown.qml` are the
 reference implementation. When the code and this guide drift, update both in
 the same change.
 
@@ -24,9 +24,9 @@ without restarts or special-case overrides.
 
 | Concern                           | File                                              |
 | :-------------------------------- | :------------------------------------------------ |
-| Panel, bar widget, all components | `Panel.qml`                                       |
-| Countdown overlay                 | `Countdown.qml` (instantiated inside `Panel.qml`) |
-| Runtime state and history shaping | `Service.qml`, `Model.js`                         |
+| Panel, bar widget, all components | `ui/Panel.qml`                                    |
+| Countdown overlay                 | `ui/Countdown.qml` (instantiated inside the panel) |
+| Runtime state and history shaping | `ui/Service.qml`, `ui/Model.js`                   |
 | Plugin registration               | `manifest.json`                                   |
 | Deployment and keybinds           | `install.sh`                                      |
 
@@ -281,7 +281,7 @@ here.`
 
 ### Fixed frame rule
 
-`Panel.qml` uses this structure and must keep it:
+`ui/Panel.qml` uses this structure and must keep it:
 
 ```qml
 ColumnLayout {
@@ -505,11 +505,12 @@ Rules:
 - Put the most frequently changed setting first inside a tab. In Recording,
   Audio and Video lead; Capture and Saving follow.
 - Visuals is the home for zoom and pointer. Manual zoom comes first: it is the
-  live, on-by-default control. Auto zoom is the optional save-pass switch and is
-  off by default. Click effects follow it: they are the optional save-pass
-  suffix to auto zoom, off by default. Pointer capture and pointer appearance
-  follow. Show shortcuts is the last, switch-only row in its own Overlay
-  section; it is off by default and only takes effect while a take is live.
+  live, on-by-default control and is disabled while the pointer is off. Auto
+  zoom is the optional save-pass switch and is off by default. Click effects
+  follow it: they are the optional save-pass suffix to auto zoom, off by
+  default. Pointer capture and pointer appearance follow. Show shortcuts is the
+  last, switch-only row in its own Overlay section; it is off by default and
+  only takes effect while a take is live.
 - Zoom depth and pan step are config-only engine defaults (2× and 60 px); do
   not add rows for them.
 - Click effect style is a cycle row (`Off`, `Ripple`, `Halo`). Never a second
@@ -541,7 +542,9 @@ lists when it opens.
   with the rest of the section (`12` px left margin, transparent resting row
   fill). When their parent switch is off, they dim (`0.36` opacity), show a
   quiet `Mic off` hint, keep their toggle neutral, and are non-interactive
-  (skipped by keyboard navigation and ignoring hover/clicks).
+  (skipped by keyboard navigation and ignoring hover/clicks). Rows that need
+  the pointer (`Manual zoom`, `Click effects`) use the same treatment with a
+  `Pointer off` hint.
 - Cycle rows use an unboxed inline stepper (`‹  value  ›`) where `‹` and `›`
   can be clicked directly to step backward/forward.
 - Page rows (`Input devices`) show `Manage ›`.
@@ -695,7 +698,7 @@ The toast is the only notification surface. It floats over the body.
 
 ### 6.12 Countdown
 
-The countdown is a visual, non-blocking overlay hosted **inside `Panel.qml`**.
+The countdown is a visual, non-blocking overlay hosted **inside `ui/Panel.qml`**.
 It must never become a separate overlay plugin kind.
 
 - Overlay window: `reel-countdown`, no keyboard focus, empty input mask.
@@ -710,7 +713,7 @@ It must never become a separate overlay plugin kind.
 
 ### 6.12.1 Shortcut toast
 
-A visual-only overlay hosted in `Service.qml`, never a separate plugin kind and
+A visual-only overlay hosted in `ui/Service.qml`, never a separate plugin kind and
 never a keyboard-focus surface. It arms only while a take is recording (or
 paused) and Visuals -> Show shortcuts is on.
 

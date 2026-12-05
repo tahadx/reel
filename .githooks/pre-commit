@@ -5,7 +5,7 @@
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
-ENGINE=(crates/reel Cargo.toml Cargo.lock rust-toolchain.toml)
+ENGINE=(cmd internal go.mod go.sum mise.toml)
 
 if git diff --cached --quiet -- "${ENGINE[@]}"; then
   exit 0
@@ -16,5 +16,5 @@ if ! git diff --quiet -- "${ENGINE[@]}"; then
 fi
 
 echo "pre-commit: refreshing the shipped engine"
-bin/refresh-dist
+scripts/refresh-dist
 git add bin/dist/reel-native bin/dist/reel-native.fingerprint

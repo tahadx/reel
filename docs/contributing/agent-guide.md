@@ -5,9 +5,9 @@ This is the project guide for coding agents. It lives here instead of a root
 the Omarchy plugin directory at install time; agent instruction files must not
 be auto-activated in the shipped tree. Point an agent at this file explicitly.
 
-Reel is an Omarchy bar plugin for screen recording (`io.github.tahadx.reel`): a QML bar widget and panel backed by a static Rust engine in `crates/reel`. The panel starts, pauses, discards, and manages takes; the engine owns capture, finalize, config, and state.
+Reel is an Omarchy bar plugin for screen recording (`io.github.tahadx.reel`): a QML bar widget and panel backed by a static Go engine in `cmd/reel` and `internal/`. The panel starts, pauses, discards, and manages takes; the engine owns capture, finalize, config, and state.
 
-This repo is the plugin root. `omarchy plugin add` clones it directly into `~/.config/omarchy/plugins/io.github.tahadx.reel/`, so `manifest.json`, `Panel.qml`, `install.sh`, `LICENSE`, `README.md`, `preview.png`, and `bin/` must stay at the repo root.
+This repo is the plugin root. `omarchy plugin add` clones it directly into `~/.config/omarchy/plugins/io.github.tahadx.reel/`, so `manifest.json`, `install.sh`, `LICENSE`, `README.md`, `preview.png`, and `bin/` must stay at the repo root. The QML and its JavaScript live together in `ui/`; the manifest entry points are relative paths into that folder.
 
 ## Read these first
 
@@ -38,12 +38,12 @@ Load only the skill matching your current task before touching code (do not load
 ## Architecture: an Omarchy bar plugin
 
 Reel runs **inside `omarchy-shell`**, Omarchy's long-lived Quickshell process, as
-the plugin `io.github.tahadx.reel`. It has two entry points: `Panel.qml` (kind
-`bar-widget`) and `Service.qml` (kind `service`). `Panel.qml` extends `qs.Ui`'s
+the plugin `io.github.tahadx.reel`. It has two entry points: `ui/Panel.qml` (kind
+`bar-widget`) and `ui/Service.qml` (kind `service`). `ui/Panel.qml` extends `qs.Ui`'s
 `Panel`, so the shell owns the window, summon/hide, and key handling; the panel
 is not an app of its own.
 
-QML and the engine talk over **process boundaries**. `Service.qml` runs
+QML and the engine talk over **process boundaries**. `ui/Service.qml` runs
 `reel status --json` and `reel recent --json --limit 20` on a timer through
 Quickshell `Process`, which keeps the bar timer honest while the panel is closed.
 The CLI owns the recording; QML only drives it and reads state.
@@ -53,10 +53,10 @@ The only socket is the engine's: `$XDG_RUNTIME_DIR/reel/recorder.sock`, which
 never opens it.
 
 ```text
-bar widget / panel    Panel.qml + qs.Ui Panel + qs.Commons
+bar widget / panel    ui/Panel.qml + qs.Ui Panel + qs.Commons
         │  Quickshell Process: reel <command> --json   (no socket on this hop)
         ▼
-bin/reel wrapper → bin/dist/reel-native   (Rust engine, crates/reel)
+bin/reel wrapper → bin/dist/reel-native   (Go engine, cmd/reel + internal/)
         │  Unix socket: $XDG_RUNTIME_DIR/reel/recorder.sock
         ▼
 gpu-screen-recorder / wf-recorder / ffmpeg   (capture, then finalize save pass)
@@ -66,15 +66,15 @@ gpu-screen-recorder / wf-recorder / ffmpeg   (capture, then finalize save pass)
             takes    output dir
 ```
 
-**Keep dependencies near zero:** QML, plain JS, and the shipped Rust engine,
+**Keep dependencies near zero:** QML, plain JS, and the shipped Go engine,
 using only what Omarchy already ships (Quickshell, Qt, bash,
 `gpu-screen-recorder` or its `wf-recorder` CPU fallback, `ffmpeg`). No new QML
 import, Node runtime, npm package, or native module without asking first.
 
 **Replacement bars:** the stock Omarchy bar gives a widget the live service. A
 replacement bar (Station, for example) gives it a service-less facade whose
-`bar.shell.serviceFor()` always returns `null`. `Service.qml` publishes a live
-reader and a closed action list through `Bridge.js`, and `Panel.qml` falls back
+`bar.shell.serviceFor()` always returns `null`. `ui/Service.qml` publishes a live
+reader and a closed action list through `ui/Bridge.js`, and `ui/Panel.qml` falls back
 to it when `bar.shell.serviceFor()` returns nothing. Import `Bridge.js` at the
 top level of both entry points; importing it from a nested QML type creates a
 second `.pragma library` instance with no publisher.
@@ -100,32 +100,53 @@ Rules that follow from this:
   state, the recorder socket, and logs live under `$XDG_RUNTIME_DIR/reel/`.
 - **Scope:** the panel is the only interface. There is no timeline, and no
   separate app or window. Save-pass effects belong in the save pass
-  (`finalize.rs` / `render.rs`) and must be re-runnable from a project file once
+  (`finalize.go` / `render.go`) and must be re-runnable from a project file once
   that lands.
 - **Never block the shell:** QML must survive an engine error. Parse defensively,
   show `lastError`, never wait synchronously on a command.
-- **Static binary:** `bin/dist/reel-native` is built by `bin/refresh-dist` for
-  `x86_64-unknown-linux-musl` with pinned linker and path-remap flags. Its
-  fingerprint covers `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, and all
-  `crates/reel` sources; pre-push and CI verify exact bytes. Never hand-edit it.
-  The rebuild step is in Verification below.
+- **Static binary:** `bin/dist/reel-native` is built by `scripts/refresh-dist` for
+  linux/amd64 with `CGO_ENABLED=0`, `-trimpath`, and an empty linker build id.
+  Its fingerprint covers `go.mod`, `go.sum`, `mise.toml`, `cmd/`, and `internal/`; pre-push
+  and CI verify exact bytes. Never hand-edit it. The rebuild step is in
+  Verification below.
 
 ## Repo layout
 
 ```text
 manifest.json            plugin registration, kinds, settings schema
-Panel.qml                bar widget, panel, settings, history, take menu
-Service.qml              shell service and history shaping
-ShortcutOverlay.qml      recording-only shortcut toast and its Hyprland hook
-Shortcuts.js             pure bind/keymap/event helpers for that overlay
-Bridge.js                service-to-widget bridge for replacement bars
-Model.js                 pure state and history helpers
-Countdown.qml            countdown overlay
+ui/Panel.qml             bar widget, panel, settings, history, take menu
+ui/Service.qml           shell service and history shaping
+ui/ShortcutOverlay.qml   recording-only shortcut toast and its Hyprland hook
+ui/Shortcuts.js          pure bind/keymap/event helpers for that overlay
+ui/Bridge.js             service-to-widget bridge for replacement bars
+ui/Model.js              pure state and history helpers
+ui/Countdown.qml         countdown overlay
+ui/GuardedInput.qml      bounded-paste text field
+ui/tests/                QML tests for the UI helpers
 install.sh               dependency check, engine install, bar widget, binds
-crates/reel/src/         Rust engine (cli.rs, config.rs, recorder.rs, finalize.rs, render.rs, export.rs)
-bin/                     lint-qml, test-qml, refresh-dist, reel
+cmd/reel/main.go         entry point; discovers the layout and wires every slice
+internal/platform/       shared infrastructure: paths, exec, JSON, ffmpeg, theme
+internal/config/         settings document and repository
+internal/state/          recorder state and quarantine ledger
+internal/capture/        geometry, monitors, clients, target normalization
+internal/motion/         pure springs, samples, activity math
+internal/project/        take project document and camera plan
+internal/media/          share presets and preview frames
+internal/effects/        click effects and camera filter
+internal/history/        save jobs, recent takes, trash, rename
+internal/zoom/           live zoom, recording zoom, auto-zoom refiner
+internal/telemetry/      pointer telemetry capture, parsing, storage
+internal/process/        child-process supervision and capture readiness
+internal/webcam/         mpv overlay and camera device list
+internal/export/         export, render, finalize, trim, canvas, variants
+internal/recorder/       start/stop, capture process, encoder, audio, target
+internal/status/         status document and state recovery
+internal/doctor/         diagnostics, output folder, audio device list
+internal/update/         plugin updater
+internal/cli/            root command, slice wiring, result rendering
+bin/                     shipped runtime helpers: reel, configure, uninstall, clipboard, binds
+scripts/                 development-only: check, refresh-dist, lint-qml, test-qml, install.test.sh
 docs/                    design.md (UI system), reference.md (CLI/config), development.md, bindings.md, contributing/agent-guide.md
-tests/                   shell and QML tests (install.test.sh)
 preview.png              marketplace preview (shows the panel only)
 ```
 
@@ -133,9 +154,9 @@ preview.png              marketplace preview (shows the panel only)
 
 1. **Theme is the brand.** Use `Commons.Color.*`, `Style.*`, and `Util.alpha()`. Never add a private palette or hardcoded UI colors.
 2. **Fixed frame, moving content.** The primary actions, settings tabs, and footer never scroll; only the page body scrolls.
-3. **Panel, manifest, and engine stay in sync.** Every new setting requires a `manifest.json` schema entry, a `Panel.qml` row, and `crates/reel` support in the same change. Never render a UI row the engine cannot honor.
-4. **Pointer behavior is sacred.** `cursor` on keeps today's baked pointer and adds pointer telemetry; `cursor` off keeps today's no-pointer take. There is no capture mode. Cursor synthesis is a render choice (`cursorStyle=baked|synthetic`), and it strips the pointer only after telemetry starts.
-5. **Zero new heavy dependencies.** Keep the engine static and self-contained. Do not add `wgpu`, a new workspace crate, or external runtime dependencies without asking first.
+3. **Panel, manifest, and engine stay in sync.** Every new setting requires a `manifest.json` schema entry, a `ui/Panel.qml` row, and engine support in the same change. Never render a UI row the engine cannot honor.
+4. **Pointer behavior is sacred.** `cursor` on keeps today's baked pointer; `cursor` off keeps today's no-pointer take. Auto zoom can run without the pointer in the frame. Manual zoom and click effects require the pointer, so they are disabled while it is off. There is no capture mode. Cursor synthesis is a render choice (`cursorStyle=baked|synthetic`), and it strips the pointer only after telemetry starts.
+5. **Zero new heavy dependencies.** Keep the engine static and self-contained. Do not add a large dependency or external runtime dependency without asking first.
 6. **No symlinks anywhere.** `omarchy plugin validate .` rejects symlinks inside the plugin tree.
 7. **Never edit installed files.** Do not touch `/usr/share/omarchy` or `~/.config/omarchy/plugins/io.github.tahadx.reel/` directly. Edit the checkout and run `./install.sh`.
 8. **Git & push discipline.** Keep diffs small. Never push, force-push, or rewrite git history unless the user explicitly asks.
@@ -159,25 +180,31 @@ preview.png              marketplace preview (shows the panel only)
 
 ## Verification & Definition of Done
 
-A change is done only when all applicable checks below pass (these mirror the pre-push hook and CI):
+A change is done only when `scripts/check` passes. It is the single list the
+pre-push hook and CI share: format, vet, tests, shellcheck, the installer test,
+QML syntax and tests, the plugin contract, and the dist fingerprint.
 
 ```sh
-# 1. Rust checks
-cargo fmt --check -p reel
-cargo clippy -p reel --all-targets -- -D warnings
-cargo test --workspace --quiet
-
-# 2. Rebuild static binary (REQUIRED if crates/reel, Cargo.*, or rust-toolchain changed)
-bin/refresh-dist
-
-# 3. QML, installer, and marketplace validation
-bin/lint-qml
-bin/test-qml
-bash tests/install.test.sh
-omarchy plugin validate .
+scripts/check
 ```
 
-Tests must stay off the live desktop. `bin/test-qml` forces the offscreen Qt
+Rebuild the shipped binary when `cmd/`, `internal/`, `go.mod`, `go.sum`, or
+`mise.toml` changed; the pre-commit hook does it for you:
+
+```sh
+scripts/refresh-dist
+```
+
+The engine is split into vertical slices under `internal/`. Shared
+infrastructure lives in `platform`. Each feature slice owns its repository
+and service as files, not as layer packages. `cmd/reel/main.go` is the
+composition root: `main` owns signals and the exit status, and `run` binds
+every slice explicitly. Slices receive their sibling slices through their
+constructors; they never construct each other. `internal/cli` owns the Cobra controllers and renders their results. The entry point
+discovers the runtime layout, wires the slices, executes the command tree, and
+maps the result to an exit status.
+
+Tests must stay off the live desktop. `scripts/test-qml` forces the offscreen Qt
 platform, and the test scripts set `REEL_NO_NOTIFY=1` so a failure path cannot
 pop a notification. Keep both in any new test path; never let a test open a real
 panel or window or call `omarchy-notification-send`.

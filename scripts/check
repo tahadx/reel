@@ -1,0 +1,58 @@
+#!/bin/bash
+# The local check list. CI runs this script and then adds its byte-level engine
+# rebuild; the pre-push hook runs it too, so there is one definition of green.
+# Every step that needs a tool the host may not have skips with a message.
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+
+echo "== Reel: format =="
+test -z "$(gofmt -l cmd internal)"
+echo "  ok"
+
+echo "== Reel: vet =="
+go vet ./...
+echo "  ok"
+
+echo "== Reel: tests =="
+go test -race ./... -count=1
+
+echo "== Reel: shell =="
+# Probe by running it: a mise shim without a pinned version is on PATH but
+# fails, and `command -v` alone would then report a tool that cannot run.
+if shellcheck --version >/dev/null 2>&1; then
+  shellcheck -x \
+    install.sh \
+    bin/configure bin/uninstall bin/reel bin/clipboard \
+    scripts/check scripts/refresh-dist scripts/lint-qml scripts/test-qml \
+    scripts/install.test.sh
+  echo "  ok"
+else
+  echo "  shellcheck not available; skipping"
+fi
+
+echo "== Reel: installer =="
+bash scripts/install.test.sh
+
+echo "== Reel: qml =="
+scripts/lint-qml
+scripts/test-qml
+
+echo "== Reel: plugin =="
+if command -v omarchy >/dev/null 2>&1; then
+  omarchy plugin validate .
+else
+  python3 -c "import json; m = json.load(open('manifest.json')); assert m['schemaVersion'] == 1 and m['id'] and m['entryPoints']"
+  echo "  omarchy not available; checked the manifest contract directly."
+fi
+
+echo "== Reel: dist =="
+before=$(cat bin/dist/reel-native.fingerprint 2>/dev/null || echo missing)
+after=$(scripts/refresh-dist --print-fingerprint)
+if [[ "$before" != "$after" ]]; then
+  echo "bin/dist is stale for these sources." >&2
+  echo "Run scripts/refresh-dist and commit bin/dist." >&2
+  exit 1
+fi
+echo "  ok"
+
+echo "check: all green"

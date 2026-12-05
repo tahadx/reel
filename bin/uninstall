@@ -17,7 +17,7 @@ echo "== Reel: removing installed pieces =="
 if [[ -L "$LINK" ]]; then
   target="$(readlink -- "$LINK")"
   case "$target" in
-  */bin/reel | */bin/reel-native | */bin/dist/reel-native | */target/debug/reel | */target/release/reel)
+  */bin/reel | */bin/reel-native | */bin/dist/reel-native)
     rm -f -- "$LINK"
     echo "  unlinked $LINK"
     ;;

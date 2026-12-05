@@ -84,22 +84,23 @@ echo "== Reel: plugin files =="
 if [[ "$HERE" != "$PLUGIN_DIR" ]]; then
   # Development path: a clone installs into the plugin directory Omarchy loads.
   # The marketplace/clone flow already has the files where they belong.
-  mkdir -p -- "$PLUGIN_DIR/bin/dist"
+  mkdir -p -- "$PLUGIN_DIR/bin/dist" "$PLUGIN_DIR/ui"
   # The runtime files a development install owns. Keep the modes explicit so
   # the engine and helpers stay executable; the fingerprint keeps the installed
   # build verifiable against the checkout.
   RUNTIME_FILES=(
     manifest.json
-    Panel.qml
-    Service.qml
-    Countdown.qml
-    ShortcutOverlay.qml
-    Shortcuts.js
-    Bridge.js
-    Model.js
-    GuardedInput.qml
+    ui/Panel.qml
+    ui/Service.qml
+    ui/Countdown.qml
+    ui/ShortcutOverlay.qml
+    ui/Shortcuts.js
+    ui/Bridge.js
+    ui/Model.js
+    ui/GuardedInput.qml
     bin/reel
     bin/shortcut-hook.lua
+    bin/reel-binds.lua
     bin/clipboard
     bin/configure
     bin/uninstall
@@ -112,10 +113,17 @@ if [[ "$HERE" != "$PLUGIN_DIR" ]]; then
   for file in "${RUNTIME_FILES[@]}"; do
     mode=0644
     case "$file" in
+    bin/reel-binds.lua) mode=0644 ;;
     bin/* | install.sh) mode=0755 ;;
     esac
     install -m "$mode" "$HERE/$file" "$PLUGIN_DIR/$file"
   done
+  # Older installs kept the UI files at the plugin root. Drop them so the
+  # shell cannot load a stale entry point beside ui/.
+  rm -f -- "$PLUGIN_DIR/Panel.qml" "$PLUGIN_DIR/Service.qml" \
+    "$PLUGIN_DIR/Countdown.qml" "$PLUGIN_DIR/ShortcutOverlay.qml" \
+    "$PLUGIN_DIR/GuardedInput.qml" "$PLUGIN_DIR/Shortcuts.js" \
+    "$PLUGIN_DIR/Bridge.js" "$PLUGIN_DIR/Model.js"
   # The standalone engine is redistributed, so its notices travel with it.
   rm -rf -- "$PLUGIN_DIR/licenses"
   cp -a -- "$HERE/licenses" "$PLUGIN_DIR/licenses"
@@ -170,40 +178,12 @@ echo "== Reel: shortcuts (optional) =="
 if ((BINDS == 0)); then
   echo "  skipped (--no-binds)."
 else
-  BIND_BLOCK=$(
-    cat <<'LUA'
--- Reel: begin. Written by install.sh; delete this block to remove the binds.
--- Key names follow the active keyboard layout.
-o.bind("SUPER + R", "Reel start/stop", "reel toggle")
-o.bind("SUPER + SHIFT + R", "Reel panel", { panel = "io.github.tahadx.reel" })
-o.bind("SUPER + ALT + O", "Reel pause/resume", "reel toggle-pause")
-
--- Zoom controls (Apple-style: non-conflicting Ctrl+Alt, mouse wheel, & touchpad gestures)
-o.bind("CTRL + ALT + equal", "Reel zoom in", "reel zoom-in")
-o.bind("CTRL + ALT + minus", "Reel zoom out", "reel zoom-out")
-o.bind("CTRL + ALT + 0", "Reel zoom reset", "reel zoom-reset")
-o.bind("CTRL + ALT + 8", "Reel zoom toggle", "reel zoom-toggle")
-o.bind("CTRL + ALT + mouse_up", "Reel zoom in", "reel zoom-in --step 0.15")
-o.bind("CTRL + ALT + mouse_down", "Reel zoom out", "reel zoom-out --step 0.15")
-
--- Keycodes for zoom shortcuts (works across any active keyboard layout)
-o.bind("CTRL + ALT + code:21", "Reel zoom in", "reel zoom-in")
-o.bind("CTRL + ALT + code:20", "Reel zoom out", "reel zoom-out")
-o.bind("CTRL + ALT + code:19", "Reel zoom reset", "reel zoom-reset")
-o.bind("CTRL + ALT + code:17", "Reel zoom toggle", "reel zoom-toggle")
-
--- Pan the zoomed view; hold to keep moving, Shift to cover more ground
-o.bind_hold("CTRL + ALT + code:113", "Reel pan left", "reel zoom-pan left --hold", "Reel pan left release", "reel zoom-pan --stop")
-o.bind_hold("CTRL + ALT + code:114", "Reel pan right", "reel zoom-pan right --hold", "Reel pan right release", "reel zoom-pan --stop")
-o.bind_hold("CTRL + ALT + code:111", "Reel pan up", "reel zoom-pan up --hold", "Reel pan up release", "reel zoom-pan --stop")
-o.bind_hold("CTRL + ALT + code:116", "Reel pan down", "reel zoom-pan down --hold", "Reel pan down release", "reel zoom-pan --stop")
-o.bind_hold("CTRL + ALT + SHIFT + code:113", "Reel pan left fast", "reel zoom-pan left --hold --fast", "Reel pan left fast release", "reel zoom-pan --stop")
-o.bind_hold("CTRL + ALT + SHIFT + code:114", "Reel pan right fast", "reel zoom-pan right --hold --fast", "Reel pan right fast release", "reel zoom-pan --stop")
-o.bind_hold("CTRL + ALT + SHIFT + code:111", "Reel pan up fast", "reel zoom-pan up --hold --fast", "Reel pan up fast release", "reel zoom-pan --stop")
-o.bind_hold("CTRL + ALT + SHIFT + code:116", "Reel pan down fast", "reel zoom-pan down --hold --fast", "Reel pan down fast release", "reel zoom-pan --stop")
--- Reel: end.
-LUA
-  )
+  BINDS_FILE="$HERE/bin/reel-binds.lua"
+  if [[ ! -f "$BINDS_FILE" ]]; then
+    echo "install.sh: missing $BINDS_FILE; re-run the installer from its checkout." >&2
+    exit 1
+  fi
+  BIND_BLOCK="$(cat -- "$BINDS_FILE")"
   if [[ -f "$BINDINGS" ]] \
     && grep -qxF -- 'o.bind("SUPER + R", "Reel start/stop", "reel toggle")' "$BINDINGS" \
     && grep -qxF -- 'o.bind("SUPER + SHIFT + R", "Reel panel", { panel = "io.github.tahadx.reel" })' "$BINDINGS" \

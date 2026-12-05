@@ -146,9 +146,10 @@ The CPU fallback has a narrower capture surface:
 - `--resolution` is GPU-only. The fallback records at native size.
 - Pause, resume, and the recorder IPC socket are unavailable. The panel labels
   the control **No pause** for that take, and `reel pause` says so.
-- **Record the pointer** still drives telemetry, and **Manual zoom** still
-  works because it runs in the compositor. `wf-recorder` always includes the
-  pointer in its capture, so a fallback take has the pointer baked in even when
+- **Record the pointer** still controls the visible pointer, and **Manual zoom**
+  still works with the pointer on because it runs in the compositor. With the
+  pointer off the setting is disabled. `wf-recorder` always includes the pointer
+  in its capture, so a fallback take has the pointer baked in even when
   **Record the pointer** is off.
 - Quality presets map to libx264, libx265, or libsvtav1 with a CRF; expect a
   larger file than a hardware take at the same preset.
@@ -169,7 +170,7 @@ settings there before the next take, so a change made in the panel is what
 | Command | Action |
 | --- | --- |
 | `reel config path` | Print the settings file path |
-| `reel config show` | Print the stored settings |
+| `reel config show` | Print the stored settings merged over the defaults |
 | `reel config init` | Write default settings if the file does not exist |
 | `reel config set <key> <value>` | Set one key; the value is parsed as JSON when possible |
 | `reel config apply [json]` | Merge a JSON object into the settings |
@@ -179,6 +180,10 @@ reel config path
 reel config set filenamePrefix Demo
 reel config apply '{"fps": 60}'
 ```
+
+Scalar values written as text are accepted, so an older or hand-edited file
+with `"fps": "30"` or `"cursor": "off"` keeps working. Unknown keys are
+preserved through every read and write.
 
 If the JSON argument to `config apply` is omitted, Reel reads it from stdin.
 
@@ -209,11 +214,13 @@ filter, so it does not add latency while recording and cannot clean an already
 finished take.
 
 **Record the pointer** (`cursor`) lives in Settings → **Visuals** and controls
-pointer capture. When it is on, Reel
-also records local pointer movement and clicks for later save-pass work. This
-needs read access to `/dev/input`; add your user to the `input` group
-(`sudo usermod -aG input "$USER"`) and log in again. If the devices cannot be
-read, the take still records and simply has no pointer telemetry.
+whether the pointer appears in the take. Reel records local pointer movement
+and clicks for later save-pass work whenever the pointer is on or **Auto zoom**
+is on. **Manual zoom** and **Click effects** require the pointer, so they are
+disabled while it is off. That needs read access to `/dev/input`; add your user
+to the `input` group (`sudo usermod -aG input "$USER"`) and log in again. If the
+devices cannot be read, the take still records and simply has no pointer
+telemetry.
 
 ## Auto zoom
 
@@ -249,13 +256,12 @@ zoom:
 - Scrolling inside the zoomed viewport keeps the block alive. Each wheel or
   touchpad tick holds the camera until 1.2 s after the last tick, so reading
   through a page does not zoom out mid-scroll.
-- Each block eases in with the same critically damped spring as manual zoom:
-  a 0.11 s half-life settling over up to 1.2 s. The move starts up to 1.2 s
-  before the first click, so the click lands as the spring comes to rest rather
-  than at the end of a 500 ms snap. It then holds through the last click plus
-  900 ms and eases back over as much of the gap before the next block as
-  fits, up to 1.2 s, leaving a short rest at 1x when there is room. The click
-  timing and depth are unchanged. Velocity is zero at every keyframe.
+- Each block eases in on the same critically damped spring as manual zoom. The
+  move starts 0.6 s before the click and lands with it, so the click anchors
+  the block without a snap. It then holds through the last click plus 900 ms
+  and eases back over as much of the gap before the next block as fits, up to
+  1.2 s, leaving a short rest at 1x when there is room. The click timing and
+  depth are unchanged. Velocity is zero at every keyframe.
 - Blocks that overlap in time stay zoomed and pan between the two areas, so a
   quick click somewhere else does not flash back to 1x for a millisecond. The
   pan takes about 450 ms and ends on the new click; a shift smaller than 12% of
@@ -267,12 +273,11 @@ zoom:
   negative crop.
 - Keyframe times are saved-take time: the countdown is subtracted, so a zoom
   stays on its click after trimming.
-- Keyframe times are saved-take time: the countdown is subtracted, so a zoom
-  stays on its click after trimming.
 
-Only takes recorded with **Record the pointer** on have telemetry, so a take
-started with the pointer off never zooms. If the telemetry is missing or
-unreadable the take saves normally, without a zoom and without a project file.
+A take collects pointer telemetry when **Record the pointer** is on or
+**Auto zoom** is on. **Click effects** need the pointer, so they stay off while
+it is hidden. If the telemetry is missing or unreadable the take saves normally,
+without a zoom and without a project file.
 
 Every saved take with telemetry writes `<take-stem>.project.json` into a hidden
 `.reel/` folder beside the video, even when auto zoom is off; that file holds
@@ -284,8 +289,10 @@ removed when the take is trashed. Edit the project and run
 
 ## Click effects
 
-**Click effects** sits below **Auto zoom** in Settings -> **Visuals**. It is off
-by default; the choices are **Ripple** and **Halo**. The panel writes the choice
+**Click effects** sits below **Record the pointer** in the Pointer section of
+Settings -> **Visuals**. It is off by default; the choices are **Ripple** and
+**Halo**. The panel disables the row while **Record the pointer** is off, and
+the engine forces the effect off for those takes. The panel writes the choice
 with every take (`reel config set clickEffects ripple` also sets it), and the
 save pass draws the effect at each short tap (whether or not auto zoom is on):
 a left or right release within 280 ms and 15 px, inside the capture. A drag
@@ -306,22 +313,23 @@ outline keep the effect legible on both light and dark content. The resolved
 color is saved in the project so a later re-render keeps the look it was
 recorded with, even after a theme switch.
 
-Click effects are built from the same pointer telemetry as auto zoom, so they
-need **Record the pointer** on. Without `/dev/input` access the take still saves,
-just without effects. Effects and auto zoom can be used together: the shapes are
+Click effects are built from the same pointer telemetry as auto zoom and need
+**Record the pointer** on. Without `/dev/input` access the take still saves, just
+without effects. Effects and auto zoom can be used together: the shapes are
 composited before the camera pass, so a zoom moves and scales the effect with
 the picture under it.
 
-When **Manual zoom** is on, the compositor has already magnified the recorded
-frames. Reel mirrors the live zoom factor into the runtime folder so telemetry
-can stamp each press. A monitor take uses the attached rigid camera, which
-centres the clicked content in the recorded frame (or clamps it at the edge);
-the save pass maps each pointer event through its zoom so click effects and
-auto zoom land on that content. Window and area takes keep a detached camera
-whose position telemetry does not record, so their points stay at their real
-positions rather than being guessed. A take that opts into the stable
-`zoomFollow push` camera has no save-pass clicks unless **Auto zoom** or **Click
-effects** is on; those settings force the attached camera for that take.
+When **Manual zoom** is on and the pointer is recorded, the compositor has
+already magnified the recorded frames. Reel mirrors the live zoom factor into
+the runtime folder so telemetry can stamp each press. A monitor take uses the
+attached rigid camera, which centres the clicked content in the recorded frame
+(or clamps it at the edge); the save pass maps each pointer event through its
+zoom so click effects and auto zoom land on that content. Window and area takes
+keep a detached camera whose position telemetry does not record, so their points
+stay at their real positions rather than being guessed. A take that opts into
+the stable `zoomFollow push` camera has no save-pass clicks unless **Auto zoom**
+or **Click effects** is on; those settings force the attached camera for that
+take.
 
 Telemetry starts at encoder launch, but the video starts at its first captured
 frame. A cold encoder can take seconds to produce that frame, so the first
@@ -414,10 +422,11 @@ capture pixels. Keyframes are sorted by `t`, `zoom` is at least `1`, and every
 viewport is clamped so the frame never shows space outside the capture. New
 auto zoom writes `easing: "spring"`: values between keyframes use the manual
 zoom's critically damped spring curve, and the camera is still at every
-keyframe. A normal move spans up to 1.2 s so it reads like the live spring;
-shorter gaps use a shorter span. Projects written before the spring (and any
-unknown easing value) keep the historical `"smoothstep"` path. `style: "off"`
-disables the zoom even when keyframes are present.
+keyframe. A zoom-in spans about 0.6 s and a zoom-out up to 1.2 s; the zoom-in
+starts 0.6 s before the click and lands on it, then relaxes afterwards. Projects
+written before the spring (and any unknown easing value) keep the historical
+`"smoothstep"` path. `style: "off"` disables the zoom even when keyframes are
+present.
 
 The `ripples` object holds the click effects: `enabled`, `style`
 (`ripple` or `halo`), `color` (a `#rrggbb` accent, or empty for the live
@@ -558,7 +567,7 @@ whole file just to trim its head.
 | `$XDG_RUNTIME_DIR/reel/reel.log` | Recorder and save-pass log; kept across takes and rotated to `reel.log.1` at 4 MB |
 | `$XDG_RUNTIME_DIR/reel/recorder.sock` | Pause/resume IPC to `gpu-screen-recorder` |
 | `$XDG_RUNTIME_DIR/reel/pa.modules` | Temporary PulseAudio modules for the CPU fallback's combined audio |
-| `$XDG_RUNTIME_DIR/reel/session.telemetry.jsonl` | Pointer telemetry while Record the pointer is on |
+| `$XDG_RUNTIME_DIR/reel/session.telemetry.jsonl` | Pointer telemetry while the pointer is shown or auto zoom is on |
 | `$XDG_RUNTIME_DIR/reel/zoom-factor` | Live manual zoom factor mirrored for telemetry |
 | `$XDG_RUNTIME_DIR/reel/next-preview-*.jpg` | Still produced by `reel preview` |
 | `$XDG_RUNTIME_DIR/reel/render-*.sendcmd` | Generated camera script; removed after a successful render |
@@ -617,9 +626,11 @@ file.
 ## Manual zoom
 
 Manual zoom is enabled by the **Manual zoom** setting (on by default) and only
-acts while a take is recording. Pausing or stopping resets the compositor to
-1×. Zoom depth, follow mode, and pan step have no panel rows; they stay
-config-only.
+acts while a take is recording. It requires **Record the pointer** on, because
+the compositor magnifies the screen live and Hyprland paints a software cursor
+into zoomed frames; with the pointer off the panel disables the row and the
+engine records at 1×. Pausing or stopping resets the compositor to 1×. Zoom
+depth, follow mode, and pan step have no panel rows; they stay config-only.
 
 - Touchpad pinch zooms at the pointer and is registered when a take starts.
   Once zoomed in, a pinch that reads as a pan moves the viewport instead.
@@ -635,7 +646,7 @@ config-only.
   The half-life is 110 ms for a wheel notch, 150 ms for a key step, 60 ms for a
   pinch, and 160 ms for reset. A new input changes only the destination and
   keeps the momentum; a reversal stops the old motion cleanly instead of
-  overshooting. The Rust fallback, used only when the compositor controller is
+  overshooting. The engine fallback, used only when the compositor controller is
   not installed, uses the same shape with the older 180/260 ms half-lives.
 - `zoomFollow` is `follow` by default and has no panel row. `follow` is the
   attached rigid camera: the point under the pointer is pinned to the middle of
@@ -740,10 +751,11 @@ tail -f "${XDG_RUNTIME_DIR:-$HOME/.local/state/omarchy/reel/run}/reel/reel.log"
   `/dev/input`. Add your user to the `input` group and log in again. The reason
   is written to the log and the take stays usable.
 - **Click effects do not appear** — they are built from the same telemetry as
-  auto zoom, so **Record the pointer** must be on and `/dev/input` readable. A
-  drag, hold, or click outside the capture does not qualify. If the effect
-  render itself failed, the log says so and the take is published without the
-  effect rather than losing the camera or the footage.
+  auto zoom, so **Record the pointer** and **Click effects** must be on and
+  `/dev/input` readable. A drag, hold, or click outside the capture does not
+  qualify. If the effect render
+  itself failed, the log says so and the take is published without the effect
+  rather than losing the camera or the footage.
 - **A take has no audio** — desktop audio is off by default, the same as
   Omarchy's own screen recorder. Turn it on in Settings → **Recording** →
   **Desktop audio**. Takes shorter than 0.8 seconds are saved silent rather
@@ -752,7 +764,8 @@ tail -f "${XDG_RUNTIME_DIR:-$HOME/.local/state/omarchy/reel/run}/reel/reel.log"
 - **Zoom shortcuts do nothing** — zoom only acts while a take is recording, and
   the `Ctrl + Alt` binds are optional: re-run `install.sh` after an update and
   accept the shortcut prompt (or add the block by hand). Touchpad pinch does
-  not need a bind. Check that **Manual zoom** is on in Settings.
+  not need a bind. Check that **Manual zoom** is on and **Record the pointer**
+  is on in Settings; manual zoom is disabled while the pointer is off.
 - **Pinch stops working after a take** — Reel unsets its gesture when the take
   ends. If a custom pinch binding was overridden for the take, the config is
   reloaded to restore it; if it is still missing, run `hyprctl reload`.
