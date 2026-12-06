@@ -104,17 +104,17 @@ func WaitForChild(waiter *Waiter, timeout time.Duration) bool {
 // StopChild asks a recorder to stop, then insists, and reaps it.
 func StopChild(waiter *Waiter, grace time.Duration) {
 	pid := waiter.PID()
-	platform.Signal(pid, platform.SIGINT)
+	platform.Kill(pid, platform.SIGINT)
 	if WaitForChild(waiter, grace) {
 		return
 	}
-	platform.Signal(pid, platform.SIGKILL)
+	platform.Kill(pid, platform.SIGKILL)
 	WaitForChild(waiter, time.Second)
 }
 
 // KillChild kills a recorder that never produced a frame.
 func KillChild(waiter *Waiter) {
-	platform.Signal(waiter.PID(), platform.SIGKILL)
+	platform.Kill(waiter.PID(), platform.SIGKILL)
 	WaitForChild(waiter, time.Second)
 }
 

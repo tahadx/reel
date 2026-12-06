@@ -444,6 +444,14 @@ func RemoveQuiet(path string) {
 	_ = os.Remove(path)
 }
 
+// Signal numbers Reel forwards to the tools it supervises.
+const (
+	SIGINT  = syscall.SIGINT
+	SIGTERM = syscall.SIGTERM
+	SIGKILL = syscall.SIGKILL
+	SIGUSR2 = syscall.SIGUSR2
+)
+
 // Kill sends sig to pid. A non-positive pid is a no-op.
 func Kill(pid int, sig syscall.Signal) bool {
 	if pid <= 0 {

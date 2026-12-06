@@ -87,12 +87,12 @@ func (b CaptureBounds) ClampCenter(x, y, zoom float64) (float64, float64) {
 	minX, maxX := b.X+halfW, b.X+b.Width-halfW
 	minY, maxY := b.Y+halfH, b.Y+b.Height-halfH
 	if minX <= maxX {
-		cx = platform.Clamp(cx, minX, maxX)
+		cx = min(max(cx, minX), maxX)
 	} else {
 		cx = fallbackX
 	}
 	if minY <= maxY {
-		cy = platform.Clamp(cy, minY, maxY)
+		cy = min(max(cy, minY), maxY)
 	} else {
 		cy = fallbackY
 	}
@@ -105,14 +105,14 @@ func (b CaptureBounds) Crop(centerX, centerY, zoom float64) (x, y, width, height
 	cx, cy := b.ClampCenter(centerX, centerY, z)
 	width = b.Width / z
 	height = b.Height / z
-	x = platform.Clamp(cx-width/2, b.X, b.X+b.Width-width)
-	y = platform.Clamp(cy-height/2, b.Y, b.Y+b.Height-height)
+	x = min(max(cx-width/2, b.X), b.X+b.Width-width)
+	y = min(max(cy-height/2, b.Y), b.Y+b.Height-height)
 	return x, y, width, height
 }
 
 func finiteZoom(zoom float64) float64 {
 	if platform.Finite(zoom) {
-		return platform.Clamp(zoom, 1, 4)
+		return min(max(zoom, 1), 4)
 	}
 	return 1
 }
@@ -236,6 +236,27 @@ func ParseGeometry(raw string) (width, height uint64, x, y int64, ok bool) {
 	return width, height, x, y, true
 }
 
+// TargetGeometry is (x, y, width, height) in compositor coordinates.
+func TargetGeometry(target string) (x, y, width, height int64, ok bool) {
+	if body, found := strings.CutPrefix(target, "region:"); found {
+		w, h, ox, oy, ok := ParseGeometry(body)
+		if !ok {
+			return 0, 0, 0, 0, false
+		}
+		return ox, oy, int64(w), int64(h), true
+	}
+	if name, found := strings.CutPrefix(target, "monitor:"); found {
+		for _, monitor := range Monitors() {
+			if monitor.Name != name {
+				continue
+			}
+			w, h := MonitorSize(monitor)
+			return monitor.X, monitor.Y, w, h, true
+		}
+	}
+	return 0, 0, 0, 0, false
+}
+
 // NormalizeTarget accepts the shapes the Omarchy picker prints and the forms
 // the CLI accepts, and returns a canonical target.
 func NormalizeTarget(raw string) (string, bool) {
@@ -306,8 +327,8 @@ func RecordedPoint(x, y, zoom, width, height float64, attached bool) (float64, f
 	}
 	z := math.Max(zoom, 1)
 	axis := func(p, dim float64) float64 {
-		offset := platform.Clamp(dim/2-z*p, dim*(1-z), 0)
-		return platform.Clamp(offset+z*p, 0, dim)
+		offset := min(max(dim/2-z*p, dim*(1-z)), 0)
+		return min(max(offset+z*p, 0), dim)
 	}
 	return axis(x, width), axis(y, height)
 }

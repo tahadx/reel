@@ -157,8 +157,8 @@ func sendcmdScript(camera Camera, width, height uint32, fps, duration float64) s
 		zoom, cx, cy := camera.ViewportAt(t, sourceW, sourceH)
 		viewW := evenDimension(sourceW/zoom, width)
 		viewH := evenDimension(sourceH/zoom, height)
-		maxX := int64(platform.SaturatingSub(width, viewW))
-		maxY := int64(platform.SaturatingSub(height, viewH))
+		maxX := int64(max(width, viewW) - viewW)
+		maxY := int64(max(height, viewH) - viewH)
 		x := clampInt64(roundToInt64(cx-float64(viewW)/2), 0, maxX)
 		y := clampInt64(roundToInt64(cy-float64(viewH)/2), 0, maxY)
 		current := viewport{w: viewW, h: viewH, x: x, y: y}

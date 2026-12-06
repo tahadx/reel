@@ -67,7 +67,7 @@ func liveCompositorZoom() float64 {
 // crop; `push` opts into the detached camera, and a window or area capture
 // keeps the camera detached so the pointer keeps its real position.
 func zoomCameraLua(zoom float64, follow, push bool) string {
-	z := platform.Clamp(zoom, 1.0, 4.0)
+	z := min(max(zoom, 1.0), 4.0)
 	zoomed := z > 1.01
 	attached := follow && !push && zoomed
 	return fmt.Sprintf(
@@ -111,8 +111,8 @@ func zoomPanTarget(x, y, dx, dy float64, bounds [4]float64, hasBounds bool) (flo
 	if hasBounds {
 		bx, by, bw, bh := bounds[0], bounds[1], bounds[2], bounds[3]
 		if bw > 0 && bh > 0 {
-			nextX = platform.Clamp(nextX, bx, bx+bw-1)
-			nextY = platform.Clamp(nextY, by, by+bh-1)
+			nextX = min(max(nextX, bx), bx+bw-1)
+			nextY = min(max(nextY, by), by+bh-1)
 		}
 	}
 	return nextX, nextY
@@ -139,7 +139,7 @@ func zoomPanLua(x, y float64) string {
 // animateCompositorZoom smoothly moves the compositor factor to target. It is
 // the fallback used when the per-take controller is not installed.
 func animateCompositorZoom(paths platform.Paths, target float64, immediate, follow, push bool) float64 {
-	target = platform.Clamp(target, 1.0, 4.0)
+	target = min(max(target, 1.0), 4.0)
 	current := liveCompositorZoom()
 
 	if math.Abs(current-target) < 0.01 || immediate {
@@ -214,7 +214,7 @@ func (s *Service) pushCamera() bool {
 // zoomInTarget is one step up, capped at the configured depth. A zoom already
 // above a lowered cap is left where it is: this only limits increases.
 func zoomInTarget(current, step, capValue float64) float64 {
-	capValue = platform.Clamp(capValue, 1.1, 4.0)
+	capValue = min(max(capValue, 1.1), 4.0)
 	if current >= capValue {
 		return current
 	}
@@ -273,7 +273,7 @@ func zoomToggleTarget(current, factor, capValue float64) float64 {
 	if current > 1.05 {
 		return 1.0
 	}
-	return platform.Clamp(factor, 1.1, 4.0)
+	return min(max(factor, 1.1), 4.0)
 }
 
 // Toggle switches between 1x and the configured magnification.

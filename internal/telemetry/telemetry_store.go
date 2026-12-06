@@ -22,7 +22,7 @@ func readTelemetryZoom(path string) float64 {
 	if err != nil || !platform.Finite(zoom) || zoom < 1 {
 		return 1
 	}
-	return platform.Clamp(zoom, 1, 4)
+	return min(max(zoom, 1), 4)
 }
 
 // writeTelemetryZoom mirrors the live zoom factor for telemetry.
@@ -30,7 +30,7 @@ func writeTelemetryZoom(path string, zoom float64) {
 	if !platform.Finite(zoom) {
 		zoom = 1
 	}
-	zoom = platform.Clamp(zoom, 1, 4)
+	zoom = min(max(zoom, 1), 4)
 	temp := strings.TrimSuffix(path, filepath.Ext(path)) + ".tmp"
 	if err := os.WriteFile(temp, []byte(fmt.Sprintf("%.4f", zoom)), 0o644); err != nil {
 		return

@@ -30,6 +30,13 @@ const (
 	dragStepSecs  = 0.12
 )
 
+// Sample is one pointer position in telemetry time.
+type Sample struct {
+	T float64
+	X float64
+	Y float64
+}
+
 // Activity is the mean absolute change per pixel, cell by cell, over a
 // sampled window.
 type Activity struct {
@@ -105,8 +112,8 @@ func (a Activity) Retarget(cx, cy, width, height float64) (x, y float64, ok bool
 		return 0, 0, false
 	}
 
-	clickX := platform.Clamp(math.Floor(cx/width*ActivityGridX), 0, ActivityGridX-1)
-	clickY := platform.Clamp(math.Floor(cy/height*ActivityGridY), 0, ActivityGridY-1)
+	clickX := min(max(math.Floor(cx/width*ActivityGridX), 0), ActivityGridX-1)
+	clickY := min(max(math.Floor(cy/height*ActivityGridY), 0), ActivityGridY-1)
 	nearClick := 0.0
 	for gy := maxInt(0, int(clickY)-1); gy <= minInt(int(clickY)+1, ActivityGridY-1); gy++ {
 		for gx := maxInt(0, int(clickX)-1); gx <= minInt(int(clickX)+1, ActivityGridX-1); gx++ {

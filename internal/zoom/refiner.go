@@ -55,7 +55,7 @@ func (r *Refiner) WithSamples(samples []motion.Sample) *Refiner {
 func (r *Refiner) Targets(enter, hold, cx, cy, width, height float64) []project.Target {
 	var points []project.Target
 	start := math.Max(enter+r.offset, 0)
-	span := platform.Clamp(hold+r.offset-start, 0, refinerMaxWindowSecs)
+	span := min(max(hold+r.offset-start, 0), refinerMaxWindowSecs)
 	if frames, ok := r.sample(start, span); ok {
 		if activity, ok := motion.ActivityFromFrames(frames); ok {
 			if x, y, moved := activity.Retarget(cx, cy, width, height); moved {

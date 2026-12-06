@@ -185,7 +185,7 @@ func retainTargets(targets []Target) []Target {
 // transitionSecs is the time for one side of the move between two separate
 // blocks.
 func transitionSecs(gap float64) float64 {
-	return platform.Clamp((gap-restBetweenBlocks)/2, EaseMinSecs, SpringMoveSecs)
+	return min(max((gap-restBetweenBlocks)/2, EaseMinSecs), SpringMoveSecs)
 }
 
 // pushTargets appends the later points of one block, panning between them.
@@ -349,7 +349,7 @@ func (c Camera) ViewportAt(t, width, height float64) (zoom, x, y float64) {
 
 // Smoothstep is the historical camera curve.
 func Smoothstep(u float64) float64 {
-	u = platform.Clamp(u, 0, 1)
+	u = min(max(u, 0), 1)
 	return u * u * (3 - 2*u)
 }
 
@@ -373,7 +373,7 @@ func SpringShape(span float64) (factor, norm, correction float64, ok bool) {
 
 // SpringEase is progress through a spring-eased segment.
 func SpringEase(u, span float64) float64 {
-	u = platform.Clamp(u, 0, 1)
+	u = min(max(u, 0), 1)
 	if u <= 0 {
 		return 0
 	}
@@ -386,7 +386,7 @@ func SpringEase(u, span float64) float64 {
 	}
 	x := factor * u
 	base := (1 - (1+x)*math.Exp(-x)) / norm
-	return platform.Clamp(base+correction*u*u*(1-u), 0, 1)
+	return min(max(base+correction*u*u*(1-u), 0), 1)
 }
 
 // ValidEasing keeps the easing a project actually supports.

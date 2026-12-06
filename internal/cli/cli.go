@@ -8,8 +8,30 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
+	"github.com/tahadx/reel/internal/doctor"
+	"github.com/tahadx/reel/internal/export"
+	"github.com/tahadx/reel/internal/history"
 	"github.com/tahadx/reel/internal/platform"
+	"github.com/tahadx/reel/internal/recorder"
+	"github.com/tahadx/reel/internal/status"
+	"github.com/tahadx/reel/internal/update"
+	"github.com/tahadx/reel/internal/webcam"
+	"github.com/tahadx/reel/internal/zoom"
 )
+
+// Engine is the set of feature slices the command tree drives. main wires it,
+// so every dependency is explicit at the process entry point.
+type Engine struct {
+	Paths    platform.Paths
+	Doctor   *doctor.Service
+	Export   *export.Service
+	History  *history.Service
+	Recorder *recorder.Service
+	Status   *status.Service
+	Update   *update.Service
+	Webcam   *webcam.Service
+	Zoom     *zoom.Service
+}
 
 // NewRootCmd builds the command tree bound to the wired engine.
 func NewRootCmd(svc *Engine, version string) *cobra.Command {
@@ -38,7 +60,7 @@ func NewRootCmd(svc *Engine, version string) *cobra.Command {
 }
 
 func printResult(result platform.Result) error {
-	return writeResult(os.Stdout, result)
+	return result.Render(os.Stdout)
 }
 
 // startResult renders the take path the engine started, if any. A cancelled

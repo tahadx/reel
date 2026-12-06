@@ -464,7 +464,7 @@ func normalizePadding(value string) string {
 	if err != nil || !platform.Finite(number) {
 		return "medium"
 	}
-	return platform.FormatFloat(platform.Clamp(number, 0, 20))
+	return platform.FormatFloat(min(max(number, 0), 20))
 }
 
 func cleanPathText(value string) string {

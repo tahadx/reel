@@ -31,7 +31,7 @@ func zoomReadMirror(path string) float64 {
 	if err != nil || !platform.Finite(zoom) || zoom < 1.0 {
 		return 1.0
 	}
-	return platform.Clamp(zoom, 1.0, 4.0)
+	return min(max(zoom, 1.0), 4.0)
 }
 
 // zoomWriteMirror mirrors the live factor for telemetry. A temp file and
@@ -41,7 +41,7 @@ func zoomWriteMirror(paths platform.Paths, zoom float64) {
 	if !platform.Finite(zoom) {
 		zoom = 1.0
 	}
-	zoom = platform.Clamp(zoom, 1.0, 4.0)
+	zoom = min(max(zoom, 1.0), 4.0)
 	temp := strings.TrimSuffix(paths.ZoomFactor, filepath.Ext(paths.ZoomFactor)) + ".tmp"
 	if err := os.WriteFile(temp, []byte(fmt.Sprintf("%.4f", zoom)), 0o644); err == nil {
 		_ = os.Rename(temp, paths.ZoomFactor)
@@ -294,7 +294,7 @@ _G.reel_zoom_apply(1.0)
 // recordingZoomLua builds the per-take controller with the take's depth and
 // camera mode baked in.
 func recordingZoomLua(paths platform.Paths, maxZoom float64, follow, push bool) string {
-	maxZ := platform.Clamp(maxZoom, 1.1, 4.0)
+	maxZ := min(max(maxZoom, 1.1), 4.0)
 	return strings.NewReplacer(
 		"__MAX_Z__", fmt.Sprintf("%.2f", maxZ),
 		"__FOLLOW__", strconv.FormatBool(follow),
@@ -404,7 +404,7 @@ func glideCompositorZoom(paths platform.Paths, target float64, slow bool) bool {
 	if !recordingZoomInstalled(paths) || !platform.Finite(target) {
 		return false
 	}
-	target = platform.Clamp(target, 1.0, 4.0)
+	target = min(max(target, 1.0), 4.0)
 	halfLife := "0.11"
 	if slow {
 		halfLife = "0.16"
@@ -430,7 +430,7 @@ func toggleCompositorZoom(paths platform.Paths, factor *float64) bool {
 	}
 	factorText := "nil"
 	if factor != nil && platform.Finite(*factor) && *factor > 1.05 {
-		factorText = fmt.Sprintf("%.3f", platform.Clamp(*factor, 1.1, 4.0))
+		factorText = fmt.Sprintf("%.3f", min(max(*factor, 1.1), 4.0))
 	}
 	lua := fmt.Sprintf("if _G.reel_zoom_toggle then _G.reel_zoom_toggle(%s) end", factorText)
 	return platform.RunOK("hyprctl", "eval", lua) == nil

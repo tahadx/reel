@@ -1,3 +1,5 @@
+// Package motion turns telemetry events into automatic zoom and pan
+// decisions: click classification, spring smoothing, and activity detection.
 package motion
 
 import (
@@ -17,6 +19,14 @@ const (
 	SpringEpsilon       = 0.001
 )
 
+// Click is one click in telemetry time.
+type Click struct {
+	T    float64
+	X    float64
+	Y    float64
+	Zoom float64
+}
+
 // Press is one press or release position in telemetry time.
 type Press struct {
 	T float64
@@ -26,6 +36,14 @@ type Press struct {
 
 func NewPress(t, x, y float64) Press {
 	return Press{T: t, X: x, Y: y}
+}
+
+// ScrollTick is one scroll-wheel or touchpad report in telemetry time.
+type ScrollTick struct {
+	T     float64
+	X     float64
+	Y     float64
+	Delta float64
 }
 
 // QualifiesAsClick reports whether a short, still press/release pair is a
@@ -64,13 +82,6 @@ func UnpairedPressIsClick(press Press, samples []Sample) bool {
 		}
 	}
 	return true
-}
-
-// Sample is one pointer position in telemetry time.
-type Sample struct {
-	T float64
-	X float64
-	Y float64
 }
 
 // Spring is a critically damped second-order spring. Retargeting changes only
@@ -140,12 +151,4 @@ func ZoomHalfLife(current, target float64) float64 {
 		return ZoomInHalfLifeSecs
 	}
 	return ZoomOutHalfLifeSecs
-}
-
-// ScrollTick is one scroll-wheel or touchpad report in telemetry time.
-type ScrollTick struct {
-	T     float64
-	X     float64
-	Y     float64
-	Delta float64
 }

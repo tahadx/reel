@@ -29,32 +29,24 @@ var version = "0.6.1"
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(),
 		os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-	// The second signal must kill immediately: restore the default handler once
-	// the first cancellation starts unwinding the command. The process exits
-	// after run returns, so the success path never needs to call stop.
 	go func() {
 		<-ctx.Done()
 		stop()
 	}()
 
-	err := run(ctx)
-	if err == nil {
-		return
-	}
-	if errors.Is(err, context.Canceled) {
-		os.Exit(130)
-	}
+	if err := run(ctx); err != nil {
+		if errors.Is(err, context.Canceled) {
+			os.Exit(130)
+		}
 
-	_, _ = fmt.Fprintln(os.Stderr, "reel:", err)
-	os.Exit(1)
+		_, _ = fmt.Fprintln(os.Stderr, "reel:", err)
+		os.Exit(1)
+	}
 }
 
-// run binds every slice explicitly and executes the command tree.
 func run(ctx context.Context) error {
 	paths := platform.Discover()
 	platform.Prepare(paths)
-	// The default recordings folder was `Reel`; move it once, before any
-	// command reads the history or resolves the folder.
 	migrate.OutputFolder(paths)
 
 	zoomSvc := zoom.New(paths)

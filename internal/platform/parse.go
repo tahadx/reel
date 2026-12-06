@@ -2,6 +2,7 @@ package platform
 
 import (
 	"encoding/json"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -53,6 +54,11 @@ func ParseSwitch(value any) (bool, bool) {
 		}
 	}
 	return false, false
+}
+
+// Finite reports whether value is a real number: not NaN and not infinite.
+func Finite(value float64) bool {
+	return !math.IsNaN(value) && !math.IsInf(value, 0)
 }
 
 // ParseNumber reads a JSON number or a numeric string.

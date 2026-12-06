@@ -97,7 +97,7 @@ func waitForOverlay(waiter *process.Waiter, pid int) (string, overlayWait) {
 
 // stopOverlay stops the overlay Reel spawned and reaps it.
 func stopOverlay(waiter *process.Waiter) {
-	platform.Signal(waiter.PID(), platform.SIGTERM)
+	platform.Kill(waiter.PID(), platform.SIGTERM)
 	deadline := time.Now().Add(100 * time.Millisecond)
 	for time.Now().Before(deadline) {
 		if waiter.Exited() {
@@ -105,7 +105,7 @@ func stopOverlay(waiter *process.Waiter) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	platform.Signal(waiter.PID(), platform.SIGKILL)
+	platform.Kill(waiter.PID(), platform.SIGKILL)
 	_ = waiter.Wait()
 }
 

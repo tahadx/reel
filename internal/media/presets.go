@@ -205,11 +205,11 @@ type CanvasPlan struct {
 func Plan(sourceWidth, sourceHeight uint32, preset Preset, canvas Canvas) CanvasPlan {
 	canvasWidth, canvasHeight := preset.Dimensions()
 	padding := paddingPx(canvas, canvasWidth, canvasHeight)
-	availableWidth := platform.SaturatingSub(canvasWidth, padding*2)
+	availableWidth := max(canvasWidth, padding*2) - padding*2
 	if availableWidth < 2 {
 		availableWidth = 2
 	}
-	availableHeight := platform.SaturatingSub(canvasHeight, padding*2)
+	availableHeight := max(canvasHeight, padding*2) - padding*2
 	if availableHeight < 2 {
 		availableHeight = 2
 	}
@@ -268,7 +268,7 @@ func paddingPx(canvas Canvas, width, height uint32) uint32 {
 		if err != nil || !platform.Finite(value) {
 			ratio = 0.06
 		} else {
-			ratio = platform.Clamp(value, 0, 20) / 100
+			ratio = min(max(value, 0), 20) / 100
 		}
 	}
 	return uint32(math.Round(short * ratio))

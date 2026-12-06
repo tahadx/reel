@@ -56,7 +56,7 @@ func SubtitleScript(ripples Ripples, width, height uint32, duration float64, acc
 		hot:    lighten(accent, 0.28),
 		accent: accent,
 	}
-	unit := platform.Clamp(float64(minUint(width, height))*0.036, 22, 66)
+	unit := min(max(float64(minUint(width, height))*0.036, 22), 66)
 	last := 1.0
 	if platform.Finite(duration) && duration > 0 {
 		last = duration + 1
@@ -223,7 +223,7 @@ func hexByte(raw string, index int) uint8 {
 
 func lighten(hex string, amount float64) string {
 	raw := strings.TrimPrefix(hex, "#")
-	amount = platform.Clamp(amount, 0, 1)
+	amount = min(max(amount, 0), 1)
 	channel := func(index int) uint8 {
 		value := float64(hexByte(raw, index))
 		return uint8(math.Round(value + (255-value)*amount))

@@ -384,7 +384,7 @@ func (w *audioWarmup) stop() {
 	}
 	waiter := w.waiter
 	w.waiter = nil
-	platform.Signal(waiter.PID(), platform.SIGKILL)
+	platform.Kill(waiter.PID(), platform.SIGKILL)
 	_ = waiter.Wait()
 }
 
