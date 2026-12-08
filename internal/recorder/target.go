@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -271,6 +272,16 @@ func choiceFromRect(x, y, w, h int64) (capture.Choice, error) {
 	}, nil
 }
 
+// pickerCancelled reports the shared picker's user-cancel exit. It exits 1 with
+// no selection when Esc is pressed, and every other failure is real.
+func pickerCancelled(result platform.RunResult, err error) bool {
+	if result.Stdout != "" {
+		return false
+	}
+	var exit *exec.ExitError
+	return errors.As(err, &exit) && exit.ExitCode() == 1
+}
+
 // pickWith runs the shared Omarchy picker. A process.Cancelled pick is ok=false; a
 // broken picker is an error.
 func pickWith(ctx context.Context) (string, bool, error) {
@@ -282,10 +293,13 @@ func pickWith(ctx context.Context) (string, bool, error) {
 		return "", false, ctx.Err()
 	}
 	if err != nil {
+		if pickerCancelled(result, err) {
+			return "", false, nil
+		}
+		platform.Debugf("target: picker failed: %v", err)
 		return "", false, errors.New("The screen picker could not be started.")
 	}
-	// A non-zero exit with no output is a process.Cancelled pick: stay quiet.
-	if err != nil || result.Stdout == "" {
+	if result.Stdout == "" {
 		return "", false, nil
 	}
 	normalized, ok := capture.NormalizeTarget(result.Stdout)

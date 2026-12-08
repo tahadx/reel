@@ -1,12 +1,70 @@
 package recorder
 
 import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/tahadx/reel/internal/capture"
 	"github.com/tahadx/reel/internal/platform"
 )
+
+func fakePicker(t *testing.T, body string) {
+	t.Helper()
+	dir := t.TempDir()
+	script := filepath.Join(dir, "omarchy-capture-region")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+}
+
+func TestPickWithStaysQuietOnEscape(t *testing.T) {
+	fakePicker(t, "exit 1")
+
+	raw, picked, err := pickWith(context.Background())
+	if err != nil {
+		t.Fatalf("cancelled pick returned an error: %v", err)
+	}
+	if picked || raw != "" {
+		t.Errorf("cancelled pick = (%q, %t), want empty and not picked", raw, picked)
+	}
+}
+
+func TestPickWithReportsABrokenPicker(t *testing.T) {
+	fakePicker(t, "exit 2")
+
+	if _, picked, err := pickWith(context.Background()); err == nil || picked ||
+		!strings.Contains(err.Error(), "could not be started") {
+		t.Errorf("broken picker = (picked %t, err %v), want a start error", picked, err)
+	}
+}
+
+func TestPickerCancelled(t *testing.T) {
+	_, exitOne := platform.Run("sh", "-c", "exit 1")
+	_, exitTwo := platform.Run("sh", "-c", "exit 2")
+	_, exitZero := platform.Run("sh", "-c", "exit 0")
+
+	cases := []struct {
+		name   string
+		result platform.RunResult
+		err    error
+		want   bool
+	}{
+		{"escape exits 1 with no selection", platform.RunResult{}, exitOne, true},
+		{"a real picker failure is not a cancel", platform.RunResult{}, exitTwo, false},
+		{"a start failure is not a cancel", platform.RunResult{}, errors.New("start failed"), false},
+		{"a successful pick is not a cancel", platform.RunResult{Stdout: "10,20 1280x720"}, exitZero, false},
+	}
+	for _, test := range cases {
+		if got := pickerCancelled(test.result, test.err); got != test.want {
+			t.Errorf("%s: pickerCancelled() = %t, want %t", test.name, got, test.want)
+		}
+	}
+}
 
 func TestParseCaptureOptions(t *testing.T) {
 	cases := []struct {
