@@ -14,14 +14,26 @@ echo "== Reel: removing installed pieces =="
 
 # Only a link into a Reel tree is ours. Checking the shape of the target, not
 # just the word "reel", keeps an unrelated ~/.local/bin/reel helper safe.
+reel_bin=""
 if [[ -L "$LINK" ]]; then
   target="$(readlink -- "$LINK")"
   case "$target" in
   */bin/reel | */bin/reel-native | */bin/dist/reel-native)
-    rm -f -- "$LINK"
-    echo "  unlinked $LINK"
+    reel_bin="$LINK"
     ;;
   esac
+fi
+
+# The replay buffer is a long-lived encoder that outlives the CLI call that
+# started it. Stop it while the wrapper still resolves so it does not keep
+# capturing after the plugin is gone.
+if [[ -n "$reel_bin" && -x "$reel_bin" ]]; then
+  "$reel_bin" replay stop >/dev/null 2>&1 || true
+fi
+
+if [[ -n "$reel_bin" ]]; then
+  rm -f -- "$LINK"
+  echo "  unlinked $LINK"
 fi
 
 # Remove only the marked block, leaving every other line byte for byte.

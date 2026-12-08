@@ -8,6 +8,20 @@ import (
 	"github.com/tahadx/reel/internal/platform"
 )
 
+func TestReplayStartRejectsAnUnsupportedFrameRate(t *testing.T) {
+	engine := &Engine{Paths: platform.ForTest(t.TempDir())}
+	root := NewRootCmd(engine, "9.9.9")
+	var out bytes.Buffer
+	root.SetArgs([]string{"replay", "start", "--fps", "24"})
+	root.SetOut(&out)
+	root.SetErr(&out)
+
+	err := root.Execute()
+	if err == nil || !strings.Contains(err.Error(), "30, 60, or 120") {
+		t.Fatalf("Execute() = %v, want an unsupported frame rate error", err)
+	}
+}
+
 func TestRootCmdVersion(t *testing.T) {
 	engine := &Engine{Paths: platform.ForTest(t.TempDir())}
 

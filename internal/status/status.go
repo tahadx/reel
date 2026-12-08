@@ -28,11 +28,12 @@ func New(paths platform.Paths, zoomSvc *zoom.Service) *Service {
 // time.
 type Document struct {
 	state.TakeState
-	Last    *state.LastTake `json:"-"`
-	Saves   []history.Job   `json:"-"`
-	Now     int64           `json:"-"`
-	Elapsed int64           `json:"-"`
-	Active  bool            `json:"-"`
+	Last    *state.LastTake    `json:"-"`
+	Replay  *state.ReplayState `json:"-"`
+	Saves   []history.Job      `json:"-"`
+	Now     int64              `json:"-"`
+	Elapsed int64              `json:"-"`
+	Active  bool               `json:"-"`
 }
 
 // MarshalJSON flattens the state and adds the derived view fields.
@@ -72,7 +73,36 @@ func (d Document) MarshalJSON() ([]byte, error) {
 			return nil, err
 		}
 	}
+	if d.Replay != nil {
+		if err := add("replay", replayDocument(*d.Replay)); err != nil {
+			return nil, err
+		}
+	}
 	return json.Marshal(object)
+}
+
+// replayDocument is the panel's view of the rolling buffer. Availability is a
+// live tool check, so a missing gpu-screen-recorder disables the setting
+// without having to start anything.
+func replayDocument(replay state.ReplayState) map[string]any {
+	armed := replay.Armed && platform.Alive(replay.PID)
+	if replay.Armed && !armed && replay.Error == "" {
+		replay.Error = "The replay buffer stopped unexpectedly."
+	}
+	return map[string]any{
+		"armed":       armed,
+		"available":   platform.ToolAvailable("gpu-screen-recorder"),
+		"pid":         replay.PID,
+		"seconds":     replay.Seconds,
+		"storage":     replay.Storage,
+		"fps":         replay.FPS,
+		"target":      replay.Target,
+		"targetKind":  replay.TargetKind,
+		"targetLabel": replay.TargetLabel,
+		"startedAt":   replay.StartedAt,
+		"lastSaved":   replay.LastSaved,
+		"error":       replay.Error,
+	}
 }
 
 // Current prints the current state, or the compact JSON the panel reads. It
@@ -99,11 +129,24 @@ func (s *Service) Current(asJSON bool) platform.Result {
 	default:
 		if history.CountJobs(s.paths) > 0 {
 			text = "Saving"
+		} else if replay, ok := state.LoadReplay(s.paths); ok && replay.Armed && platform.Alive(replay.PID) {
+			text = "Replay buffer on · last " + replayLengthWords(replay.Seconds)
+			if replay.FPS > 0 {
+				text += fmt.Sprintf(" · %d fps", replay.FPS)
+			}
 		} else {
 			text = "Idle"
 		}
 	}
 	return platform.Result{Text: text}
+}
+
+// replayLengthWords is the compact buffer length for the text status.
+func replayLengthWords(seconds int64) string {
+	if seconds >= 60 && seconds%60 == 0 {
+		return fmt.Sprintf("%dm", seconds/60)
+	}
+	return fmt.Sprintf("%ds", seconds)
 }
 
 func (s *Service) statusDocument(takeState state.TakeState) Document {
@@ -115,6 +158,8 @@ func (s *Service) statusDocument(takeState state.TakeState) Document {
 		Elapsed:   takeState.Elapsed(now),
 		Active:    takeState.Status.Active(),
 	}
+	replay, _ := state.LoadReplay(s.paths)
+	document.Replay = &replay
 	// A save publishes last.json; surface it while the engine is idle so the
 	// panel keeps the finished take after the recording state clears.
 	if takeState.Status == state.StatusIdle {
@@ -125,12 +170,19 @@ func (s *Service) statusDocument(takeState state.TakeState) Document {
 	return document
 }
 
+// reconcileReplay releases a record whose encoder exited on its own, so the
+// panel reports a stopped buffer instead of an armed one that saves nothing.
+func (s *Service) reconcileReplay() {
+	state.ReconcileReplay(s.paths)
+}
+
 // reconcile flips a state file left behind by a recorder that exited on its own
 // back to idle, retries quarantines a read-only recordings folder denied, and
 // releases state owned by a save pass that is no longer running.
 func (s *Service) Reconcile() {
 	recovered := state.RetryQuarantine(s.paths)
 	history.ReconcileJobs(s.paths)
+	s.reconcileReplay()
 	takeState, ok := state.LoadState(s.paths)
 	if !ok {
 		return

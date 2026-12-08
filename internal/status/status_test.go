@@ -32,6 +32,60 @@ func stateStatus(t *testing.T, paths platform.Paths) state.TakeState {
 	return takeState
 }
 
+func TestReplayBufferAppearsInStatus(t *testing.T) {
+	paths := platform.ForTest(t.TempDir())
+	if err := state.SaveReplay(paths, state.ReplayState{
+		Armed:       true,
+		PID:         os.Getpid(),
+		Seconds:     30,
+		Storage:     "ram",
+		FPS:         60,
+		Target:      "monitor:DP-1",
+		TargetKind:  "monitor",
+		TargetLabel: "DP-1",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	svc := newStatusService(paths)
+	document := svc.statusDocument(state.IdleState())
+	body, err := document.MarshalJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), `"armed":true`) ||
+		!strings.Contains(string(body), `"seconds":30`) ||
+		!strings.Contains(string(body), `"fps":60`) {
+		t.Fatalf("status JSON = %s", body)
+	}
+	svc.Reconcile()
+	replay, _ := state.LoadReplay(paths)
+	if !replay.Armed {
+		t.Fatal("a live replay buffer was reconciled away")
+	}
+}
+
+func TestDeadReplayBufferIsReleased(t *testing.T) {
+	paths := platform.ForTest(t.TempDir())
+	if err := state.SaveReplay(paths, state.ReplayState{
+		Armed:   true,
+		PID:     deadPID,
+		Seconds: 30,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	newStatusService(paths).Reconcile()
+	replay, ok := state.LoadReplay(paths)
+	if !ok {
+		t.Fatal("replay state was removed instead of kept with an error")
+	}
+	if replay.Armed {
+		t.Fatal("a dead replay buffer is still armed")
+	}
+	if !strings.Contains(replay.Error, "stopped unexpectedly") {
+		t.Fatalf("error = %q", replay.Error)
+	}
+}
+
 func TestDeadFinalizeJobReturnsToIdle(t *testing.T) {
 	paths := platform.ForTest(t.TempDir())
 	writeState(t, paths, state.TakeState{

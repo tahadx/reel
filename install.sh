@@ -187,6 +187,7 @@ else
   if [[ -f "$BINDINGS" ]] \
     && grep -qxF -- 'o.bind("SUPER + R", "Reel start/stop", "reel toggle")' "$BINDINGS" \
     && grep -qxF -- 'o.bind("SUPER + SHIFT + R", "Reel panel", { panel = "io.github.tahadx.reel" })' "$BINDINGS" \
+    && grep -qxF -- 'o.bind("SUPER + ALT + R", "Reel save replay", "reel replay save")' "$BINDINGS" \
     && grep -qxF -- 'o.bind("CTRL + ALT + equal", "Reel zoom in", "reel zoom-in")' "$BINDINGS" \
     && grep -qxF -- 'o.bind("CTRL + ALT + code:21", "Reel zoom in", "reel zoom-in")' "$BINDINGS" \
     && grep -qxF -- 'o.bind_hold("CTRL + ALT + code:113", "Reel pan left", "reel zoom-pan left --hold", "Reel pan left release", "reel zoom-pan --stop")' "$BINDINGS"; then
@@ -202,7 +203,7 @@ else
     if have hyprctl && [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
       hyprctl reload >/dev/null 2>&1 || true
     fi
-    echo "  added. Super+R records, Super+Shift+R opens panel, Ctrl+Alt+=/- and Ctrl+Alt+Scroll zoom. Ctrl+Scroll also zooms without these binds."
+    echo "  added. Super+R records, Super+Shift+R opens panel, Super+Alt+R saves a replay, Ctrl+Alt+=/- and Ctrl+Alt+Scroll zoom. Ctrl+Scroll also zooms without these binds."
   else
     echo "  not added. These are optional; if you want them, add this to"
     echo "  $BINDINGS and run \`hyprctl reload\`:"

@@ -20,6 +20,11 @@ its own:
 | `reel resume` | Resume a paused take |
 | `reel toggle-pause` | Pause or resume |
 | `reel status [--json]` | Print the current state |
+| `reel replay [status] [--json]` | Print the replay buffer state |
+| `reel replay start [--target focused\|monitor:NAME] [--seconds N] [--fps 0\|30\|60\|120] [--storage ram\|disk]` | Arm the rolling buffer, restarting it when its options changed. `--fps 0` is the default and follows the recording frame rate |
+| `reel replay stop` | Stop the buffer without saving it |
+| `reel replay save` | Save the whole buffer as a take |
+| `reel replay ensure` | Arm the buffer when `replayBuffer` is on |
 | `reel recent [--json] [--limit N]` | List recent takes; the default limit is 8 |
 | `reel audio-devices [--json]` | List audio capture devices available to the active recorder |
 | `reel trash <file>` | Move a take to the trash |
@@ -42,6 +47,37 @@ begin the next take immediately; any number of save jobs can run beside the
 recorder. `reel status --json` lists live jobs under `saves`, and `reel status`
 reports `Saving` while at least one job is still running. A crashed save job is
 released by the usual reconcile, so the panel never keeps a stale saving row.
+
+### Replay buffer
+
+`reel replay start` arms one long-lived `gpu-screen-recorder` in replay mode on
+the focused monitor. It keeps the configured window in RAM (or on disk) and
+writes nothing until `reel replay save` asks it for the whole buffer. The saved
+clip moves through the ordinary save pass: a hidden capture name, preview,
+noise reduction, history entry, and the saved-toast. `reel replay save` returns
+the final path before the save pass finishes, like `reel stop`.
+
+The buffer runs beside a normal take; starting a take does not stop it. Length
+is `replayLength` (15, 30, 60, 120, 300, or `custom`) and a custom value in
+`replaySeconds`; both are clamped to 2–3600 seconds. `replayFps` is the buffer's
+frame rate: `0` (default) follows the recording frame rate, and `30`, `60`, or
+`120` pin it. An unsupported value is reported instead of being rewritten. Takes
+keep their own frame rate. `replayStorage`
+is `ram` (default) or `disk`. Changing any capture option—frame rate, quality, codec,
+resolution, container, cursor, or audio—restarts the buffer on the next
+`reel replay start`. Saved clip lengths are approximate: the encoder keeps whole
+GOPs, so a "30s" buffer can save a second or two beyond 30s.
+
+Replay is GPU-only. `gpu-screen-recorder` is required; the `wf-recorder` CPU
+fallback has no rolling buffer. Replay clips are plain captures: auto zoom,
+click effects, and the webcam corner are not built into a rolling buffer,
+because those are save-pass features that need per-take telemetry. The focused
+monitor is resolved when the buffer starts; switching monitors does not follow.
+
+`reel replay ensure` is the login path: it arms the buffer when
+`replayBuffer` is on. The shell service runs it once after setup. The panel's
+**Replay buffer** switch writes `replayBuffer` and calls start/stop directly, so
+the stored intent is what the next login uses.
 
 `reel toggle` accepts the same options as `reel start`. `reel stop` fails when
 no take is active. `reel trash` accepts only files inside the recordings folder.
@@ -206,9 +242,23 @@ chosen camera that is unplugged stays selected and shows as unplugged; a take
 started while it is missing uses the first camera found and says so in a
 notification. The device only matters while **Webcam corner** is on.
 
+`replayBuffer` is off by default and appears in Settings → **Recording** as
+**Replay buffer**. **Buffer frame rate** stores `replayFps`: `0` (the default,
+shown as **Default**) follows the Recording frame rate, and `30`, `60`, or `120`
+pin the buffer. A
+pinned value is sent to the encoder as-is; anything else is an error, not a
+silent rewrite. When it is on, the shell service arms the buffer after login,
+and the panel's switch arms or stops it immediately. **Buffer length** stores
+`replayLength` (15, 30, 60, 120, 300, or `custom`) and, for a custom length,
+`replaySeconds`; a custom value is clamped to 2–3600 seconds. **Buffer
+storage** stores `replayStorage` as `ram` (default) or `disk`. The other capture
+settings—frame rate, quality, codec, resolution, container, cursor, and
+audio—are shared with normal takes. The buffer encodes in CBR so its memory use
+stays predictable; the quality preset maps to 4–30 Mbps, deliberately lighter
+than a take's QP encode because the buffer runs continuously.
+
 `noiseCancellation` is off by default and appears in Settings → **Recording** as
-Noise reduction.
-When it is on and the take captured the microphone, the save pass applies
+Noise reduction. When it is on and the take captured the microphone, the save pass applies
 FFT-based noise reduction before normalizing the audio. It is a save-pass
 filter, so it does not add latency while recording and cannot clean an already
 finished take.
@@ -562,6 +612,9 @@ whole file just to trim its head.
 | --- | --- |
 | `~/.config/omarchy/reel.json` | Settings shared by the panel and CLI |
 | `$XDG_RUNTIME_DIR/reel/state.json` | Live state the bar watches |
+| `$XDG_RUNTIME_DIR/reel/replay.json` | Replay buffer state: length, storage, resolved frame rate, and target |
+| `$XDG_RUNTIME_DIR/reel/replay.sock` | Save IPC to the buffer's `gpu-screen-recorder` |
+| `$XDG_RUNTIME_DIR/reel/replay.pid` | Live replay encoder pid |
 | `$XDG_RUNTIME_DIR/reel/saves` | One small record per running save pass |
 | `$XDG_RUNTIME_DIR/reel/last.json` | Metadata for the last completed take |
 | `$XDG_RUNTIME_DIR/reel/reel.log` | Recorder and save-pass log; kept across takes and rotated to `reel.log.1` at 4 MB |
@@ -576,6 +629,7 @@ whole file just to trim its head.
 | `~/.reel/previews` | History and notification thumbnails; survives cache cleanup |
 | `~/.local/state/omarchy/reel/pending-quarantine.json` | Captures withheld from history until their countdown is moved aside |
 | `~/Videos/reel` | Default recordings folder |
+| `~/Videos/reel/.reel-replay` | Hidden staging folder for replay saves; cleaned when the buffer starts |
 | `~/Videos/reel/.reel` | Hidden project and telemetry sidecars for saved takes |
 
 If `XDG_RUNTIME_DIR` is unset, the runtime files live under
@@ -808,4 +862,5 @@ omarchy plugin remove io.github.tahadx.reel
 ```
 
 `bin/uninstall` removes only the `~/.local/bin/reel` link and the marked
-shortcut block. Recordings, settings, and runtime state are untouched.
+shortcut block, and stops an armed replay buffer first. Recordings, settings,
+and runtime state are untouched.

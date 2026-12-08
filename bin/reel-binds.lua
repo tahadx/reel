@@ -3,6 +3,7 @@
 o.bind("SUPER + R", "Reel start/stop", "reel toggle")
 o.bind("SUPER + SHIFT + R", "Reel panel", { panel = "io.github.tahadx.reel" })
 o.bind("SUPER + ALT + O", "Reel pause/resume", "reel toggle-pause")
+o.bind("SUPER + ALT + R", "Reel save replay", "reel replay save")
 
 -- Zoom controls (Apple-style: non-conflicting Ctrl+Alt, mouse wheel, & touchpad gestures)
 o.bind("CTRL + ALT + equal", "Reel zoom in", "reel zoom-in")

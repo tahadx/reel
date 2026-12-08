@@ -3,6 +3,7 @@ package config
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -46,6 +47,11 @@ type Settings struct {
 	AutoZoomDepth     float64 `json:"autoZoomDepth"`
 	ClickEffects      string  `json:"clickEffects"`
 	ShowShortcuts     bool    `json:"showShortcuts"`
+	ReplayBuffer      bool    `json:"replayBuffer"`
+	ReplayLength      string  `json:"replayLength"`
+	ReplaySeconds     int64   `json:"replaySeconds"`
+	ReplayStorage     string  `json:"replayStorage"`
+	ReplayFPS         int64   `json:"replayFps"`
 
 	// ZoomOnClicks is the panel's save-pass key. It is a pointer so an
 	// unset key falls back to the legacy autoZoom field.
@@ -77,6 +83,10 @@ func DefaultSettings() Settings {
 		AutoZoomDepth:   2,
 		ClickEffects:    "off",
 		ShowShortcuts:   false,
+		ReplayLength:    "30",
+		ReplaySeconds:   30,
+		ReplayStorage:   "ram",
+		ReplayFPS:       0,
 	}
 }
 
@@ -244,6 +254,83 @@ func (s Settings) EffectiveMicrophoneDevice() string {
 	return s.MicrophoneDevice
 }
 
+// ReplayLengthSeconds is the rolling window the buffer keeps. The panel stores
+// a preset word or "custom"; the custom value is clamped to the range
+// gpu-screen-recorder accepts while staying useful for a desktop buffer.
+func (s Settings) ReplayLengthSeconds() int64 {
+	switch strings.ToLower(strings.TrimSpace(s.ReplayLength)) {
+	case "15":
+		return 15
+	case "60":
+		return 60
+	case "120":
+		return 120
+	case "300":
+		return 300
+	case "custom":
+		return clampReplaySeconds(s.ReplaySeconds)
+	default:
+		return 30
+	}
+}
+
+// clampReplaySeconds keeps a hand-edited custom value inside the range Reel
+// advertises. gpu-screen-recorder itself accepts 2–86400 seconds.
+func clampReplaySeconds(seconds int64) int64 {
+	if seconds < 2 {
+		return 2
+	}
+	if seconds > 3600 {
+		return 3600
+	}
+	return seconds
+}
+
+// ReplayStorageValue is the buffer's storage backend.
+func (s Settings) ReplayStorageValue() string {
+	if strings.ToLower(strings.TrimSpace(s.ReplayStorage)) == "disk" {
+		return "disk"
+	}
+	return "ram"
+}
+
+// RecordingFrames is the take frame rate the rest of the engine records at.
+// The panel only offers 30, 60, and 120; a hand-edited value outside that set
+// falls back to the default rather than reaching an encoder.
+func (s Settings) RecordingFrames() int64 {
+	switch s.FPS {
+	case 30, 60, 120:
+		return s.FPS
+	default:
+		return 60
+	}
+}
+
+// ReplayFrames is the buffer's resolved frame rate. Zero is the default and
+// follows the recording frame rate; the rolling buffer is not a separate
+// capture, so it should not diverge from the user's choice unless they pin it.
+// An unsupported value is an error rather than a silent rewrite of the user's
+// setting.
+func (s Settings) ReplayFrames() (int64, error) {
+	switch s.ReplayFPS {
+	case 0:
+		return s.RecordingFrames(), nil
+	case 30, 60, 120:
+		return s.ReplayFPS, nil
+	default:
+		return 0, fmt.Errorf(
+			"Buffer frame rate %d is not supported; choose default, 30, 60, or 120 fps.",
+			s.ReplayFPS,
+		)
+	}
+}
+
+// ReplayEnabled reports whether the buffer should be armed when Reel's service
+// starts.
+func (s Settings) ReplayEnabled() bool {
+	return s.ReplayBuffer
+}
+
 // scalarKind is the JSON type a settings field expects.
 type scalarKind int
 
@@ -284,6 +371,11 @@ var settingsKinds = map[string]scalarKind{
 	"manualZoomMode":    kindString,
 	"zoomFollow":        kindBool,
 	"clickEffects":      kindString,
+	"replayBuffer":      kindBool,
+	"replayLength":      kindString,
+	"replaySeconds":     kindInt,
+	"replayStorage":     kindString,
+	"replayFps":         kindInt,
 }
 
 // coerceSettings rewrites scalar values the shell may have written as text into

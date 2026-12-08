@@ -21,6 +21,7 @@ or remove only this block, without touching the rest of the file.
 o.bind("SUPER + R", "Reel start/stop", "reel toggle")
 o.bind("SUPER + SHIFT + R", "Reel panel", { panel = "io.github.tahadx.reel" })
 o.bind("SUPER + ALT + O", "Reel pause/resume", "reel toggle-pause")
+o.bind("SUPER + ALT + R", "Reel save replay", "reel replay save")
 
 -- Zoom controls (Apple-style: non-conflicting Ctrl+Alt, mouse wheel, & touchpad gestures)
 o.bind("CTRL + ALT + equal", "Reel zoom in", "reel zoom-in")
@@ -55,6 +56,7 @@ o.bind_hold("CTRL + ALT + SHIFT + code:116", "Reel pan down fast", "reel zoom-pa
 | `Super + R` | Start or stop a take |
 | `Super + Shift + R` | Open or close the Reel panel |
 | `Super + Alt + O` | Pause or resume |
+| `Super + Alt + R` | Save the replay buffer |
 | `Ctrl + Alt + =` / `Ctrl + Alt + -` | Zoom in / out during a take |
 | `Ctrl + Alt + 0` | Reset zoom to 1× |
 | `Ctrl + Alt + 8` | Toggle between 1× and the zoom depth |

@@ -27,6 +27,7 @@ type Engine struct {
 	Export   *export.Service
 	History  *history.Service
 	Recorder *recorder.Service
+	Replay   *recorder.ReplayService
 	Status   *status.Service
 	Update   *update.Service
 	Webcam   *webcam.Service
@@ -50,6 +51,7 @@ func NewRootCmd(svc *Engine, version string) *cobra.Command {
 	root.SetHelpCommand(&cobra.Command{Use: "__no_help", Hidden: true})
 
 	addTakeCommands(root, svc)
+	addReplayCommands(root, svc)
 	addLibraryCommands(root, svc)
 	addConfigCommand(root, svc)
 	addRenderCommands(root, svc)

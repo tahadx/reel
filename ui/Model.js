@@ -191,6 +191,58 @@ function duration(seconds) {
   return hours > 0 ? hours + ":" + pad(minutes) + ":" + pad(secs) : minutes + ":" + pad(secs)
 }
 
+// Replay buffer length: a preset word ("15", "30", "60", ...), "custom", or the
+// stored seconds. The engine clamps to 2–3600; mirror it so the panel never
+// shows a value the buffer will reject.
+function replaySeconds(value, custom) {
+  var raw = String(value === undefined || value === null ? "" : value)
+  var seconds = raw === "custom" ? number(custom, 30) : number(raw, 30)
+  seconds = Math.floor(seconds)
+  if (!isFinite(seconds) || seconds <= 0) seconds = 30
+  return Math.min(3600, Math.max(2, seconds))
+}
+
+function replayLengthLabel(value, custom) {
+  var seconds = replaySeconds(value, custom)
+  if (seconds >= 60 && seconds % 60 === 0) return (seconds / 60) + "m"
+  return seconds + "s"
+}
+
+// replayFramesValue maps the stored buffer frame rate onto the row's choices.
+// Zero is "default": the buffer follows the recording frame rate, so a stored 0
+// must not be shown as a number. Anything the engine does not accept is treated
+// as default rather than displayed as a value it would reject.
+function replayFramesValue(raw) {
+  var fps = number(raw, 0)
+  if (fps === 30 || fps === 60 || fps === 120) return String(fps)
+  return "default"
+}
+
+// replayFramesNumber is the resolved rate to hand the engine for a row choice.
+// The panel sends the number rather than "default" so the start that follows a
+// setting change cannot read a config file the write has not reached yet.
+function replayFramesNumber(choice, recordingFps) {
+  if (choice === "default") return number(recordingFps, 60)
+  return number(choice, 30)
+}
+
+// replayFramesLabel is the row's value. Default shows the rate it resolves to
+// so the user can see the buffer is not silently pinned.
+function replayFramesLabel(choice, recordingFps) {
+  if (choice === "default") return "Default (" + replayFramesNumber(choice, recordingFps) + " fps)"
+  return choice + " fps"
+}
+
+// parseReplaySeconds is the custom-length field. Only a bare whole number is
+// accepted; the range is the one the panel advertises.
+function parseReplaySeconds(text) {
+  var raw = String(text === undefined || text === null ? "" : text).trim()
+  if (raw === "" || !/^\d+$/.test(raw)) return { ok: false, value: 0, error: "Enter whole seconds." }
+  var seconds = Math.floor(Number(raw))
+  if (seconds < 2 || seconds > 3600) return { ok: false, value: seconds, error: "Use 2–3600 seconds." }
+  return { ok: true, value: seconds, error: "" }
+}
+
 function bytes(value) {
   var n = Math.max(0, number(value, 0))
   if (n < 1024) return Math.round(n) + " B"

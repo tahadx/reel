@@ -149,6 +149,8 @@ grep -qxF -- '-- Reel: begin. Written by install.sh; delete this block to remove
   "$BINDINGS" || fail "installer did not add the marked block"
 grep -qxF -- 'o.bind("SUPER + R", "Reel start/stop", "reel toggle")' "$BINDINGS" \
   || fail "installer did not add the start/stop binding"
+grep -qxF -- 'o.bind("SUPER + ALT + R", "Reel save replay", "reel replay save")' "$BINDINGS" \
+  || fail "installer did not add the replay binding"
 grep -qxF -- 'o.bind("CTRL + ALT + equal", "Reel zoom in", "reel zoom-in")' "$BINDINGS" \
   || fail "installer did not add the zoom-in binding"
 grep -qxF -- 'o.bind("CTRL + ALT + code:21", "Reel zoom in", "reel zoom-in")' "$BINDINGS" \
@@ -183,12 +185,14 @@ assert_no_file "$TEST_ROOT/hyprctl.log"
 
 # An install from before the zoom commands only has the three SUPER binds. The
 # next run must replace the block so the new commands show up.
-sed -i '/CTRL + ALT/d' "$BINDINGS"
+sed -i '/CTRL + ALT/d; /SUPER + ALT + R/d' "$BINDINGS"
 "$REPO/install.sh" --yes >"$TEST_ROOT/install-upgrade.log"
 grep -qxF -- 'o.bind("CTRL + ALT + equal", "Reel zoom in", "reel zoom-in")' "$BINDINGS" \
   || fail "installer did not upgrade a pre-zoom shortcut block"
 grep -qxF -- 'o.bind("CTRL + ALT + code:21", "Reel zoom in", "reel zoom-in")' "$BINDINGS" \
   || fail "upgraded block is missing the layout-independent zoom binding"
+grep -qxF -- 'o.bind("SUPER + ALT + R", "Reel save replay", "reel replay save")' "$BINDINGS" \
+  || fail "upgraded block is missing the replay binding"
 [[ "$(grep -c '^-- Reel: begin' "$BINDINGS")" -eq 1 ]] || fail "upgrade duplicated the block"
 assert_no_file "$TEST_ROOT/hyprctl.log"
 
@@ -224,6 +228,21 @@ BACKUPS_AFTER="$(find "$XDG_CONFIG_HOME/hypr" -maxdepth 1 -name 'bindings.lua.ba
 ln -s -- "$TEST_ROOT/my-reel-helper" "$HOME/.local/bin/reel"
 "$REPO/bin/uninstall" >/dev/null
 [[ -L "$HOME/.local/bin/reel" ]] || fail "uninstaller removed an unrelated symlink"
+
+# The replay buffer is a long-lived child of the CLI. The uninstaller must stop
+# it through the wrapper while the link still resolves.
+mkdir -p "$TEST_ROOT/fake/bin"
+cat >"$TEST_ROOT/fake/bin/reel" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >>"$REEL_TEST_ARGV"
+EOF
+chmod 755 -- "$TEST_ROOT/fake/bin/reel"
+rm -f -- "$HOME/.local/bin/reel"
+ln -s -- "$TEST_ROOT/fake/bin/reel" "$HOME/.local/bin/reel"
+REEL_TEST_ARGV="$TEST_ROOT/replay-stop.argv" "$REPO/bin/uninstall" >/dev/null
+grep -qxF -- "replay stop" "$TEST_ROOT/replay-stop.argv" \
+  || fail "uninstaller did not stop the replay buffer"
+assert_no_file "$HOME/.local/bin/reel"
 
 # The bounded clipboard helper must cap the bytes a fake owner can emit and
 # give up on a stalled owner.

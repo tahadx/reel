@@ -115,6 +115,15 @@ Panel {
   // unavailable for that take. Older state files have no flag and are GPU
   // takes.
   readonly property bool canPause: root.state.canPause !== false
+  readonly property var replay: root.state && root.state.replay
+    ? root.state.replay : ({})
+  readonly property bool replayArmed: root.replay.armed === true
+  // Only the first status answer can say a tool is missing; until then keep the
+  // rows usable instead of flashing them disabled.
+  readonly property bool replayAvailable: root.replay.available !== false
+  readonly property bool replaySaving: replaySaveProc.running
+  readonly property bool replaySlot: root.replayArmed && !root.liveTake
+    && !root.starting && !root.finalizing
   readonly property bool finalizing: root.status === "finalizing"
   // `reel start` supervises the encoder for the whole take when pointer
   // telemetry runs (the default), so a live start process is evidence of a
@@ -161,6 +170,7 @@ Panel {
       var preset = String((job && job.preset) || "")
       return "Exporting " + (preset !== "" ? preset : "clip")
     }
+    if (String((job && job.kind) || "") === "replay") return "Saving replay · publishing the clip"
     return "Saving · trimming and normalizing audio"
   }
 
@@ -326,6 +336,23 @@ Panel {
       return root.audioDeviceLabel(root.valueString("microphoneDevice", ""), "input")
     if (key === "webcam" && root.currentValue("webcam") !== "off")
       return Model.cameraLabel(root.cameras, root.valueString("webcamDevice", ""))
+    if (key === "replayBuffer") {
+      if (root.replayArmed) {
+        var storage = String(root.replay.storage || "") === "disk" ? "disk" : "RAM"
+        var seconds = Number(root.replay.seconds) > 0
+          ? Number(root.replay.seconds)
+          : Model.replaySeconds(root.valueString("replayLength", "30"),
+            root.valueString("replaySeconds", 30))
+        var fps = Number(root.replay.fps) > 0
+          ? " · " + Number(root.replay.fps) + " fps" : ""
+        return "Last " + Model.replayLengthLabel("custom", seconds)
+          + fps + " · " + storage + " · " + String(root.replay.targetLabel || root.replay.target || "")
+      }
+      if (root.currentValue("replayBuffer") === "on" && String(root.replay.error || "") !== "")
+        return String(root.replay.error)
+    }
+    if (key === "replayLength" && root.currentValue("replayLength") === "custom")
+      return Model.replayLengthLabel("custom", root.valueString("replaySeconds", 30)) + " custom"
     return ""
   }
 
@@ -333,7 +360,11 @@ Panel {
     return {
       "noiseCancellation": root.currentValue("microphoneAudio") !== "on",
       "manualZoom": root.currentValue("cursor") !== "on",
-      "clickEffects": root.currentValue("cursor") !== "on"
+      "clickEffects": root.currentValue("cursor") !== "on",
+      "replayBuffer": !root.replayAvailable,
+      "replayLength": !root.replayAvailable || root.currentValue("replayBuffer") !== "on",
+      "replayFps": !root.replayAvailable || root.currentValue("replayBuffer") !== "on",
+      "replayStorage": !root.replayAvailable || root.currentValue("replayBuffer") !== "on"
     }
   }
 
@@ -343,6 +374,9 @@ Panel {
 
   function settingDependencyHint(key) {
     if (!root.settingDisabled(key)) return ""
+    if (key === "replayBuffer" || key === "replayLength" || key === "replayFps"
+        || key === "replayStorage")
+      return root.replayAvailable ? "Buffer off" : "Needs gpu-screen-recorder"
     return key === "clickEffects" || key === "manualZoom" ? "Pointer off" : "Mic off"
   }
 
@@ -365,7 +399,12 @@ Panel {
     "autoZoom": "off",
     "clickEffects": "off",
     "outputDir": "",
-    "webcamDevice": ""
+    "webcamDevice": "",
+    "replayBuffer": "off",
+    "replayLength": "30",
+    "replaySeconds": 30,
+    "replayFps": 0,
+    "replayStorage": "ram"
   })
 
   property var audioDevices: []
@@ -517,6 +556,10 @@ Panel {
     { key: "container", label: "Container", glyph: "󰏗" },
     { key: "countdown", label: "Countdown", glyph: "󰔛", section: "Capture" },
     { key: "webcam", label: "Webcam corner", glyph: "󰄀" },
+    { key: "replayBuffer", label: "Replay buffer", glyph: "󰑓", section: "Replay" },
+    { key: "replayLength", label: "Buffer length", glyph: "󰔛" },
+    { key: "replayFps", label: "Buffer frame rate", glyph: "󰈰" },
+    { key: "replayStorage", label: "Buffer storage", glyph: "󰋊" },
     { key: "inputDevices", label: "Input devices", glyph: "󰍰", section: "Devices", kind: "page" },
     { key: "notifications", label: "Saved notification", glyph: "󰂚", section: "Saving" }
   ]
@@ -530,6 +573,7 @@ Panel {
     { keys: "r", what: "start or stop a take" },
     { keys: "⇧R", what: "record the full screen, no picker" },
     { keys: "p", what: "pause or resume" },
+    { keys: "b", what: "save the replay buffer" },
     { keys: "d", what: "discard the current take" },
     { keys: "Ctrl+Scroll", what: "zoom during a take" },
     { keys: "s", what: "focus the settings rows" },
@@ -594,6 +638,8 @@ Panel {
   // binding; the value itself is never used.
   property int historyTick: 0
   property bool typingPrefix: false
+  property bool typingReplaySeconds: false
+  property bool replaySecondsFocus: false
   property string focusSection: "primary"
   property int selectedIndex: 0
   property string hoverSection: ""
@@ -639,6 +685,8 @@ Panel {
   property bool discardArmed: false
   property bool cancelling: false
   property string pendingConfig: ""
+  property bool replayPending: false
+  property bool replayPendingOn: false
   property var lastActionArgs: []
   property string controlAction: ""
   property string pendingNotice: ""
@@ -933,6 +981,7 @@ Panel {
     return key === "desktopAudio" || key === "microphoneAudio" || key === "cursor"
       || key === "notifications" || key === "manualZoom" || key === "autoZoom"
       || key === "noiseCancellation" || key === "showShortcuts"
+      || key === "replayBuffer"
   }
 
   function optionList(key) {
@@ -956,6 +1005,10 @@ Panel {
     case "autoZoom": return ["off", "on"]
     case "showShortcuts": return ["off", "on"]
     case "clickEffects": return ["off", "ripple", "halo"]
+    case "replayBuffer": return ["off", "on"]
+    case "replayLength": return ["15", "30", "60", "120", "300", "custom"]
+    case "replayFps": return ["default", "30", "60", "120"]
+    case "replayStorage": return ["ram", "disk"]
     default: return [String(root.defaults[key] || "")]
     }
   }
@@ -975,17 +1028,21 @@ Panel {
   function currentValue(key) {
     var list = root.optionList(key)
     var raw = root.valueString(key, root.defaults[key])
+    // The engine's armed state wins over the stored switch, so a buffer
+    // started from the CLI is not shown as off.
+    if (key === "replayBuffer" && root.replayArmed) return "on"
     if (key === "quality") {
       var migrated = root.qualityWord(raw)
       if (migrated !== "") return migrated
     }
+    if (key === "replayFps") return Model.replayFramesValue(raw)
     if (list.indexOf(raw) >= 0) return raw
     // Older configs stored booleans. Read those as on/off rather than
     // snapping the row to its fallback.
     if ((key === "desktopAudio" || key === "microphoneAudio"
         || key === "noiseCancellation" || key === "cursor"
         || key === "notifications" || key === "manualZoom" || key === "autoZoom"
-        || key === "showShortcuts")
+        || key === "showShortcuts" || key === "replayBuffer")
         && (list.indexOf("on") >= 0)) {
       return Model.truthy(raw) ? "on" : "off"
     }
@@ -1003,6 +1060,7 @@ Panel {
     case "manualZoom":
     case "autoZoom":
     case "showShortcuts":
+    case "replayBuffer":
       return value === "on" ? "On" : "Off"
     case "desktopDevice":
       return root.audioDeviceLabel(value, "output")
@@ -1037,6 +1095,14 @@ Panel {
         : "720p"
     case "container":
       return value.toUpperCase()
+    case "replayLength":
+      return value === "custom"
+        ? Model.replayLengthLabel("custom", root.valueString("replaySeconds", 30)) + " custom"
+        : Model.replayLengthLabel(value, 30)
+    case "replayFps":
+      return Model.replayFramesLabel(value, root.currentValue("fps"))
+    case "replayStorage":
+      return value === "disk" ? "Disk" : "RAM"
     case "outputDir":
       return Model.shortPath(root.outputDir, root.home)
     default:
@@ -1089,8 +1155,117 @@ Panel {
   function cycleOption(key, direction) {
     var list = root.optionList(key)
     var next = Model.cycle(list, root.currentValue(key), direction)
-    var value = (key === "countdown" || key === "fps") ? Number(next) : next
+    var value = next
+    if (key === "countdown" || key === "fps") value = Number(next)
+    else if (key === "replayFps") value = next === "default" ? 0 : Number(next)
     root.writeSetting(key, value)
+    if (key === "replayLength" && value === "custom") {
+      root.replaySecondsFocus = false
+      Qt.callLater(function() { root.replaySecondsFocus = true })
+    }
+    // Only the switch row reads the stored switch: an armed buffer started
+    // outside the panel is shown as on, so changing one of its options has to
+    // restart it rather than stop it.
+    if (key === "replayBuffer")
+      root.applyReplay(true)
+    else if (key === "replayLength" || key === "replayFps" || key === "replayStorage")
+      root.applyReplay()
+    // A default-rate buffer follows the recording frame rate, so changing that
+    // row has to re-arm it. An explicit buffer rate is left alone.
+    else if (key === "fps" && (root.replaySwitchWanted() || root.replayArmed)
+      && root.currentValue("replayFps") === "default")
+      root.applyReplay()
+  }
+
+  // ---------- replay buffer ----------------------------------------------
+
+  function replayEffectiveSeconds() {
+    return Model.replaySeconds(
+      root.valueString("replayLength", "30"),
+      root.valueString("replaySeconds", 30))
+  }
+
+  // replaySwitchWanted reads the stored switch, not currentValue: while the
+  // engine is armed currentValue reports on so the row stays honest, and the
+  // stop path must still see the user's off.
+  function replaySwitchWanted() {
+    return Model.truthy(root.valueString("replayBuffer", "off"))
+  }
+
+  // applyReplay is the switch's engine half. Turning it on (or changing a
+  // replay option while it is on) asks the buffer to arm; the engine restarts
+  // it only when the resolved options differ. useStoredSwitch is set by the
+  // switch row so turning it off stops a buffer that is still armed.
+  //
+  // A save or a replay command can be in flight for a few seconds. The intent
+  // is queued instead of dropped, so flipping the switch off during a save
+  // still stops the buffer when the save exits.
+  function applyReplay(useStoredSwitch) {
+    var on = useStoredSwitch === true
+      ? root.replaySwitchWanted()
+      : (root.replaySwitchWanted() || root.replayArmed)
+    if (replaySaveProc.running || replayProc.running) {
+      root.replayPending = true
+      root.replayPendingOn = on
+      if (replaySaveProc.running)
+        root.setNotice("Wait for the replay save to finish.", true)
+      return
+    }
+    root.replayPending = false
+    root.runReplay(on)
+  }
+
+  function runReplay(on) {
+    var command = ["reel", "replay"]
+    if (on) {
+      command.push("start",
+        "--seconds", String(root.replayEffectiveSeconds()),
+        "--fps", String(Model.replayFramesNumber(
+          root.currentValue("replayFps"), root.currentValue("fps"))),
+        "--storage", root.currentValue("replayStorage"))
+    } else {
+      command.push("stop")
+    }
+    replayProc.command = command
+    replayProc.running = true
+  }
+
+  // flushReplayPending applies the last intent queued while a replay command
+  // or a save was running. It does not re-read the switch, so an off queued
+  // during a save cannot be turned back on by a stale armed state.
+  function flushReplayPending() {
+    if (!root.replayPending) return
+    if (replaySaveProc.running || replayProc.running) return
+    root.replayPending = false
+    root.runReplay(root.replayPendingOn)
+  }
+
+  function commitReplaySeconds(text) {
+    var parsed = Model.parseReplaySeconds(text)
+    if (!parsed.ok) {
+      root.setNotice(parsed.error, true)
+      return false
+    }
+    root.writeSetting("replaySeconds", parsed.value)
+    root.replaySecondsFocus = false
+    if (root.replaySwitchWanted() || root.replayArmed) root.applyReplay()
+    return true
+  }
+
+  // saveReplay is the one-click path. `b`, the middle action, the bar's
+  // right-click, and a Hyprland bind all land here.
+  function saveReplay() {
+    if (!root.replayArmed) {
+      root.setNotice("The replay buffer is off.", true)
+      return
+    }
+    if (replaySaveProc.running) return
+    if (replayProc.running) {
+      root.setNotice("Wait for the replay buffer command to finish.", true)
+      return
+    }
+    replaySaveProc.command = ["reel", "replay", "save"]
+    replaySaveProc.running = true
   }
 
   // ---------- labels ------------------------------------------------------
@@ -1106,6 +1281,9 @@ Panel {
     else if (root.active) text = "Reel · recording " + Model.clock(root.elapsed) + " · right-click to pause"
     else if (root.savingJobs.length > 0) text = "Reel · saving " + root.savingJobs.length
       + (root.savingJobs.length === 1 ? " take" : " takes") + " · right-click to record"
+    else if (root.replayArmed) text = "Reel · replay buffer on · last "
+      + Model.replayLengthLabel("custom", Number(root.replay.seconds) || 30)
+      + " · right-click to save"
     if (root.updateAvailable) text += " · update available"
     return text
   }
@@ -1759,7 +1937,8 @@ Panel {
       if (root.liveTake) root.stop()
       else root.start()
     } else if (index === 1) {
-      root.togglePause()
+      if (root.replaySlot) root.saveReplay()
+      else root.togglePause()
     } else if (index === 2) {
       root.discard()
     }
@@ -1925,7 +2104,7 @@ Panel {
       else if (menuKey === "n" && root.takeMenuRow) root.beginRename(root.takeMenuRow)
       return
     }
-    if (root.typingPrefix) return
+    if (root.typingPrefix || root.typingReplaySeconds) return
     // Shift+U is the updater. Check the unlowered text so it does not fall
     // through to u, which shares the selected take.
     if (raw === "U") {
@@ -1949,6 +2128,7 @@ Panel {
     }
     if (key === "r") root.toggleRecording()
     else if (key === "p") root.togglePause()
+    else if (key === "b") root.saveReplay()
     else if (key === "d") root.discard()
     else if (key === "o") root.openFolder()
     else if (key === "t") root.cutSelected()
@@ -2529,7 +2709,8 @@ Panel {
     tooltipText: root.barTooltip()
     onPressed: function(button) {
       if (button === Qt.RightButton) {
-        if (root.controlsActive) root.togglePause()
+        if (root.replayArmed && !root.liveTake) root.saveReplay()
+        else if (root.controlsActive) root.togglePause()
         else if (!root.starting) root.start()
         else root.toggle()
       } else if (button === Qt.MiddleButton) {
@@ -2594,6 +2775,21 @@ Panel {
             path: "M 12 8.8 A 3.2 3.2 0 1 0 12 15.2 A 3.2 3.2 0 1 0 12 8.8 Z"
           }
         }
+      }
+
+      // An armed replay buffer captures into memory without writing a take.
+      // A small accent dot keeps that live state visible in the bar without
+      // turning the resting mark into a second timer.
+      Rectangle {
+        visible: root.replayArmed
+        width: Math.max(2, Style.space(3))
+        height: width
+        radius: width / 2
+        color: root.accent
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.rightMargin: -Style.space(1)
+        anchors.topMargin: -Style.space(1)
       }
     }
 
@@ -2678,7 +2874,7 @@ Panel {
       id: keyCatcher
       property alias scrollArea: scrollArea
       anchors.fill: parent
-      blocked: root.typingPrefix || root.takeMenuRenaming
+      blocked: root.typingPrefix || root.typingReplaySeconds || root.takeMenuRenaming
 
       onMoveRequested: function(dx, dy) {
         if (root.takeMenuOpen) root.moveTakeMenu(dx, dy)
@@ -2729,11 +2925,15 @@ Panel {
             id: pauseActionBtn
             width: primaryActionRow.buttonWidth
             rowIndex: 1
-            label: root.canPause ? (root.paused ? "Resume" : "Pause") : "No pause"
-            glyph: root.paused ? "󰐊" : "󰏤"
+            label: root.replaySlot
+              ? (root.replaySaving ? "Saving…" : "Save")
+              : (root.canPause ? (root.paused ? "Resume" : "Pause") : "No pause")
+            glyph: root.replaySlot ? "󰑓" : (root.paused ? "󰐊" : "󰏤")
             tone: "neutral"
-            enabled: root.controlsActive && root.canPause
-            hint: "p"
+            enabled: root.replaySlot
+              ? !root.replaySaving
+              : (root.controlsActive && root.canPause)
+            hint: root.replaySlot ? "b" : "p"
           }
 
           ActionButton {
@@ -3001,6 +3201,97 @@ Panel {
                                   ? "Empty uses reel-<date>. Recordings: " + Model.shortPath(root.outputDir, root.home)
                                   : "Named " + root.currentValue("filenamePrefix") + "<date>. Recordings: " + Model.shortPath(root.outputDir, root.home)
                               color: root.pasteErrorKind === "prefix" ? root.urgent : Util.alpha(root.foreground, 0.50)
+                              font.family: root.fontFamily
+                              font.pixelSize: Style.font.caption
+                              wrapMode: Text.WordWrap
+                              width: parent.width - Style.space(16)
+                            }
+                          }
+                        }
+
+                        Column {
+                          visible: root.settingsTab === "recording"
+                            && sectionGroup.modelData.section === "Replay"
+                            && root.currentValue("replayLength") === "custom"
+                          width: parent.width
+                          spacing: 0
+
+                          Rectangle {
+                            width: parent.width
+                            height: 1
+                            color: root.rowDivider
+                          }
+
+                          Column {
+                            width: parent.width
+                            padding: Style.space(8)
+                            spacing: Style.space(6)
+
+                            Text {
+                              textFormat: Text.PlainText
+                              text: "Custom buffer length"
+                              color: Util.alpha(root.foreground, 0.85)
+                              font.family: root.fontFamily
+                              font.pixelSize: Style.font.bodySmall
+                            }
+
+                            Rectangle {
+                              width: parent.width - Style.space(16)
+                              implicitHeight: Style.space(28)
+                              radius: root.panelRadius
+                              color: root.restFill
+                              border.width: 1
+                              border.color: replaySecondsInput.activeFocus ? root.accent : root.hairline
+                              Behavior on border.color {
+                                ColorAnimation { duration: 120 }
+                              }
+
+                              GuardedInput {
+                                id: replaySecondsInput
+                                pasteLimit: 4
+                                anchors.fill: parent
+                                anchors.leftMargin: Style.space(8)
+                                anchors.rightMargin: Style.space(8)
+                                verticalAlignment: TextInput.AlignVCenter
+                                text: root.valueString("replaySeconds", 30)
+                                color: root.foreground
+                                selectionColor: root.accent
+                                selectedTextColor: root.inkOn(root.accent)
+                                font.family: root.fontFamily
+                                font.pixelSize: Style.font.body
+                                clip: true
+                                inputMethodHints: Qt.ImhDigitsOnly
+                                focus: root.replaySecondsFocus
+                                onActiveFocusChanged: {
+                                  root.typingReplaySeconds = activeFocus
+                                  if (activeFocus) {
+                                    selectAll()
+                                  } else {
+                                    root.replaySecondsFocus = false
+                                    root.cancelPaste("replaySeconds")
+                                  }
+                                }
+                                onTextEdited: {
+                                  var digits = String(text).replace(/[^0-9]/g, "")
+                                  if (digits !== text) text = digits
+                                  root.clearPasteError("replaySeconds")
+                                }
+                                onEditingFinished: root.commitReplaySeconds(text)
+                                onBoundedPaste: root.startPaste("replaySeconds", replaySecondsInput, 4)
+                                Keys.onEscapePressed: function(event) {
+                                  text = root.valueString("replaySeconds", 30)
+                                  root.replaySecondsFocus = false
+                                  root.typingReplaySeconds = false
+                                  event.accepted = true
+                                }
+                              }
+                            }
+
+                            Text {
+                              textFormat: Text.PlainText
+                              text: root.pasteErrorKind === "replaySeconds" ? root.pasteError
+                                : "2–3600 seconds. Changing it restarts the buffer."
+                              color: root.pasteErrorKind === "replaySeconds" ? root.urgent : Util.alpha(root.foreground, 0.50)
                               font.family: root.fontFamily
                               font.pixelSize: Style.font.caption
                               wrapMode: Text.WordWrap
@@ -5407,6 +5698,67 @@ Panel {
       }
     }
     stderr: StdioCollector { waitForEnd: true }
+  }
+
+  // The replay buffer is a long-lived encoder. A start/stop call answers in
+  // about a second; a save waits for the mux, so it gets its own process and a
+  // longer deadline.
+  Process {
+    id: replayProc
+    running: false
+    stdout: StdioCollector { waitForEnd: true }
+    stderr: StdioCollector { id: replayErr; waitForEnd: true }
+    onStarted: replayDeadline.restart()
+    onExited: function(code) {
+      replayDeadline.stop()
+      var message = String(replayErr.text || "").trim()
+      if (code !== 0 && message !== "")
+        root.setNotice(message.replace(/^reel:\s*/, "") || "The replay buffer could not be updated.", true)
+      if (root.service) root.service.refresh()
+      root.flushReplayPending()
+    }
+  }
+
+  Timer {
+    id: replayDeadline
+    interval: 20000
+    repeat: false
+    onTriggered: {
+      if (!replayProc.running) return
+      replayProc.signal(9)
+      root.setNotice("Reel did not answer the replay buffer command.", true)
+    }
+  }
+
+  Process {
+    id: replaySaveProc
+    running: false
+    stdout: StdioCollector { id: replaySaveOut; waitForEnd: true }
+    stderr: StdioCollector { id: replaySaveErr; waitForEnd: true }
+    onStarted: replaySaveDeadline.restart()
+    onExited: function(code) {
+      replaySaveDeadline.stop()
+      if (code !== 0) {
+        var message = String(replaySaveErr.text || "").trim()
+        root.setNotice(message.replace(/^reel:\s*/, "") || "The replay could not be saved.", true)
+      } else {
+        var file = String(replaySaveOut.text || "").trim()
+        root.setNotice(file !== "" ? "Replay saved · " + Model.baseName(file) : "Replay saved.")
+      }
+      if (root.service) root.service.refresh()
+      root.flushReplayPending()
+    }
+  }
+
+  Timer {
+    id: replaySaveDeadline
+    interval: 120000
+    repeat: false
+    onTriggered: {
+      if (!replaySaveProc.running) return
+      replaySaveProc.signal(9)
+      root.setNotice("Reel did not answer the replay save.", true)
+    }
   }
 
   Process {

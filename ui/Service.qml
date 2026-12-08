@@ -23,6 +23,7 @@ Item {
     return (Quickshell.env("XDG_STATE_HOME") || root.home + "/.local/state") + "/omarchy/reel/run"
   }
   readonly property string statePath: root.runtimeDir + "/state.json"
+  readonly property string replayPath: root.runtimeDir + "/replay.json"
 
   property string stateText: ""
   property var state: Model.emptyState()
@@ -248,6 +249,15 @@ Item {
     root.configured = true
     if (wasFailed) root.lastError = ""
     root.refresh()
+    root.ensureReplay()
+  }
+
+  // Ensure re-arms the rolling buffer after a login or a shell reload when the
+  // stored setting is on. It is a one-shot: a buffer the user stopped stops,
+  // and the panel reports the error instead of fighting them.
+  function ensureReplay() {
+    if (!root.configured || replayEnsureProc.running) return
+    replayEnsureProc.running = true
   }
 
   // The panel calls this when it opens on a failed setup, so recovery does not
@@ -389,6 +399,43 @@ Item {
     repeat: true
     running: root.configured && !stateFile.loaded
     onTriggered: stateFile.reload()
+  }
+
+  // The replay buffer writes its own record. Watching it makes an armed buffer
+  // show up in the bar as soon as it starts, not on the next idle poll.
+  FileView {
+    id: replayFile
+    path: root.replayPath
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: if (root.configured) root.startStatus()
+  }
+
+  Timer {
+    interval: 1000
+    repeat: true
+    running: root.configured && !replayFile.loaded
+    onTriggered: replayFile.reload()
+  }
+
+  Process {
+    id: replayEnsureProc
+    running: false
+    command: ["reel", "replay", "ensure"]
+    stdout: StdioCollector { waitForEnd: true }
+    stderr: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var message = String(text || "").trim()
+        if (message !== "" && !root.configureFailed) root.lastError = message
+      }
+    }
+    onExited: function(code) {
+      if (code !== 0 && !root.configureFailed && root.lastError === "")
+        root.lastError = "Reel's replay buffer could not start."
+      root.refresh()
+    }
   }
 
   Process {

@@ -18,6 +18,14 @@ without stepping on each other.
   monitor at once.
 - Pause and resume without ending the file (GPU takes; the CPU fallback records
   continuously).
+- Optional replay buffer (off by default): keep the last 15s–1h of the focused
+  monitor in memory or on disk, then save it with one press. **Buffer frame
+  rate** defaults to **Default**, which follows the Recording frame rate; a
+  pinned 30 fps uses less of the display GPU when an always-on encoder should
+  not compete with a game, and 60/120 pin it higher. The buffer also uses a
+  light CBR bitrate. It runs beside a normal take, and each saved clip lands in
+  history like any take. Needs `gpu-screen-recorder`; the CPU fallback cannot
+  keep a rolling buffer.
 - Manual zoom during a take with touchpad pinch, `Ctrl+Alt` keyboard binds, or
   `Ctrl+Scroll`, capped at 2× by default; it is enabled while **Record the
   pointer** is on.
@@ -31,7 +39,8 @@ without stepping on each other.
   opt-in. Optional microphone noise reduction, pointer capture, 30/60/120 fps,
   quality presets, codec and resolution limits, MP4/MKV, and a webcam corner
   overlay with a camera picker.
-- A bar mark for the resting, recording, paused, and closing states.
+- A bar mark for the resting, recording, paused, closing, and replay-armed
+  states.
 - Start the next take while earlier takes are still being saved; each save runs
   as its own job, so several can land beside a recording.
 - Recording history with previews, open in `mpv`, cut in Omacut, an actions
@@ -186,7 +195,8 @@ CLI options, files, uninstall, and troubleshooting are in
 ## Usage and keyboard shortcuts
 
 Click the Reel mark in the bar to open the panel. Left-click toggles it,
-right-click starts or pauses, and middle-click opens the recordings folder.
+right-click starts or pauses (or saves the replay buffer while it is armed), and
+middle-click opens the recordings folder.
 
 1. Press **Record** or click the preview, then click a window or monitor, or
    drag an area. `Shift+R` records the focused monitor directly, with no
@@ -199,6 +209,20 @@ history from the **History** tab in the panel's navigation strip, or with
 `Shift+H`. Drag a take row into another app to copy the video file there.
 Opening a take in `mpv` or cutting it in Omacut closes the panel; opening the
 recordings folder does too.
+
+### Replay buffer
+
+Turn on **Replay buffer** in Settings → **Recording** → **Replay** to keep the
+last few seconds of the focused monitor ready without writing a file. Buffer
+length is a preset or a custom 2–3600 seconds, frame rate is **Default** (follows
+the Recording frame rate) or a pinned 30, 60, or 120, and storage is RAM
+(default) or disk. **Save** in the panel, `b`, the bar's right-click, or
+`reel replay save` publishes the whole buffer as a take; the buffer keeps
+rolling after a save, and a normal recording runs beside it. The bar shows a
+small accent dot while the buffer is armed. Replay clips are plain captures:
+auto zoom, click effects, and the webcam corner are not built into a rolling
+buffer. All replay options live on `reel replay` in the CLI; see
+[docs/reference.md](docs/reference.md).
 
 Press `e` on a selected take, or choose **Export** from its actions menu, to
 make a share-ready clip. **Vertical**, **Square**, and **Portrait** put the take
@@ -233,6 +257,7 @@ take. Monitors and dragged areas record exactly those screen pixels.
 | `r` | Start or stop a take |
 | `Shift+R` | Record the focused monitor, with no picker |
 | `p` | Pause or resume |
+| `b` | Save the replay buffer |
 | `d` | Discard the current take (press twice) |
 | `s` | Open or close settings |
 | `a` | Open the selected take's actions menu |

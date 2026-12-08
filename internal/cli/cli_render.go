@@ -47,6 +47,8 @@ func addRenderCommands(root *cobra.Command, svc *Engine) {
 			autoZoom, _ := cmd.Flags().GetBool("auto-zoom")
 			autoZoomDepth, _ := cmd.Flags().GetFloat64("auto-zoom-depth")
 			clickEffects, _ := cmd.Flags().GetString("click-effects")
+			notification, _ := cmd.Flags().GetString("notification")
+			noTelemetry, _ := cmd.Flags().GetBool("no-telemetry")
 			return svc.Export.Finalize(cmd.Context(), export.FinalizeArgs{
 				File:              file,
 				Output:            output,
@@ -63,6 +65,8 @@ func addRenderCommands(root *cobra.Command, svc *Engine) {
 				AutoZoom:          autoZoom,
 				AutoZoomDepth:     autoZoomDepth,
 				ClickEffects:      clickEffects,
+				Notification:      notification,
+				NoTelemetry:       noTelemetry,
 			})
 		},
 	}
@@ -82,6 +86,8 @@ func addRenderCommands(root *cobra.Command, svc *Engine) {
 	flags.Bool("auto-zoom", false, "Auto zoom this take was recorded with.")
 	flags.Float64("auto-zoom-depth", 0, "Auto zoom depth for this take.")
 	flags.String("click-effects", "", "Click effect this take was recorded with.")
+	flags.String("notification", "", "Title for the saved-take notification.")
+	flags.Bool("no-telemetry", false, "Do not attach the live session's telemetry to this save.")
 
 	root.AddCommand(renderTake, finalize)
 }

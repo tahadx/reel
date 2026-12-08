@@ -46,7 +46,7 @@ func TestConcatListUsesAbsolutePaths(t *testing.T) {
 }
 
 func TestSavedNotificationOffersOpenAndCut(t *testing.T) {
-	got := savedNotificationArgv("00:12", "", "/videos/take.mp4")
+	got := savedNotificationArgv("", "00:12", "", "/videos/take.mp4")
 	want := []string{
 		"Recording saved",
 		"00:12",
@@ -67,7 +67,7 @@ func TestSavedNotificationOffersOpenAndCut(t *testing.T) {
 		t.Fatalf("notification argv = %#v, want %#v", got, want)
 	}
 
-	withPreview := savedNotificationArgv("00:12", "/tmp/take.png", "/videos/take.mp4")
+	withPreview := savedNotificationArgv("", "00:12", "/tmp/take.png", "/videos/take.mp4")
 	if len(withPreview) < 8 || withPreview[4] != "--image" || withPreview[5] != "/tmp/take.png" {
 		t.Fatalf("preview argv = %#v", withPreview)
 	}

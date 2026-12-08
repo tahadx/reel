@@ -53,13 +53,15 @@ func run(ctx context.Context) error {
 	statusSvc := status.New(paths, zoomSvc)
 	exportSvc := export.New(paths)
 	webcamSvc := webcam.New(paths)
+	recorderSvc := recorder.New(paths, statusSvc, zoomSvc, webcamSvc, exportSvc)
 
 	engine := &cli.Engine{
 		Paths:    paths,
 		Doctor:   doctor.New(paths),
 		Export:   exportSvc,
 		History:  history.New(paths),
-		Recorder: recorder.New(paths, statusSvc, zoomSvc, webcamSvc, exportSvc),
+		Recorder: recorderSvc,
+		Replay:   recorder.NewReplay(paths, recorderSvc, exportSvc),
 		Status:   statusSvc,
 		Update:   update.New(paths, statusSvc),
 		Webcam:   webcamSvc,

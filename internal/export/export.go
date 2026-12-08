@@ -78,6 +78,11 @@ type FinalizeArgs struct {
 	AutoZoom          bool
 	AutoZoomDepth     float64
 	ClickEffects      string
+	Notification      string
+	// NoTelemetry keeps an out-of-band save (the replay buffer) from borrowing
+	// the live take's session telemetry. Replay clips have no telemetry of
+	// their own, so they must not inherit another take's pointer path.
+	NoTelemetry bool
 }
 
 // Run puts a finished take on a themed canvas and encodes it at the size a

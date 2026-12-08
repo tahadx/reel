@@ -25,6 +25,9 @@ type Paths struct {
 	Socket           string
 	Starting         string
 	Cancel           string
+	ReplayState      string
+	ReplayPID        string
+	ReplaySocket     string
 	WebcamPID        string
 	PAModules        string
 	SessionTelemetry string
@@ -50,6 +53,9 @@ func ForTest(root string) Paths {
 		Socket:           filepath.Join(root, "reel.sock"),
 		Starting:         filepath.Join(root, "starting.pid"),
 		Cancel:           filepath.Join(root, "cancel"),
+		ReplayState:      filepath.Join(root, "replay.json"),
+		ReplayPID:        filepath.Join(root, "replay.pid"),
+		ReplaySocket:     filepath.Join(root, "replay.sock"),
 		WebcamPID:        filepath.Join(root, "webcam.pid"),
 		PAModules:        filepath.Join(root, "pa-modules"),
 		SessionTelemetry: filepath.Join(root, "session.telemetry.jsonl"),
@@ -109,6 +115,9 @@ func Discover() Paths {
 		Socket:           filepath.Join(runtime, "recorder.sock"),
 		Starting:         filepath.Join(runtime, "starting"),
 		Cancel:           filepath.Join(runtime, "cancel"),
+		ReplayState:      filepath.Join(runtime, "replay.json"),
+		ReplayPID:        filepath.Join(runtime, "replay.pid"),
+		ReplaySocket:     filepath.Join(runtime, "replay.sock"),
 		WebcamPID:        filepath.Join(runtime, "webcam.pid"),
 		PAModules:        filepath.Join(runtime, "pa.modules"),
 		SessionTelemetry: filepath.Join(runtime, "session.telemetry.jsonl"),

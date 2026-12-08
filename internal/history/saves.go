@@ -65,6 +65,18 @@ func CreateSave(paths platform.Paths, file, output string, trimStart float64, st
 	})
 }
 
+// CreateReplay records a replay save job shaped like a take save. The clip is
+// already encoded; the save pass only publishes it and builds the preview.
+func CreateReplay(paths platform.Paths, file, output string, startedAt int64) (string, error) {
+	return createJob(paths, Job{
+		Kind:      "replay",
+		File:      file,
+		Output:    output,
+		StartedAt: startedAt,
+		CreatedAt: platform.NowSecs(),
+	})
+}
+
 // CreateExport records an export job shaped like a save job.
 func CreateExport(paths platform.Paths, source, output, preset string, startedAt int64) (string, error) {
 	return createJob(paths, Job{

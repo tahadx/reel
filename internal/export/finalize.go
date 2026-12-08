@@ -62,6 +62,28 @@ func (s *Service) takeOptions(args FinalizeArgs) takeOptions {
 	}
 }
 
+// telemetryFor reports the telemetry file the save pass may use. An explicit
+// per-job snapshot wins; otherwise the live take's session log is used only
+// when the recorder ran the listener. An out-of-band save such as the replay
+// buffer sets NoTelemetry: the buffer has no pointer telemetry, and borrowing
+// the live take's session would attach an unrelated pointer path to the clip.
+func (s *Service) telemetryFor(args FinalizeArgs) string {
+	if args.NoTelemetry {
+		return ""
+	}
+	if args.Telemetry != "" && platform.IsRegularFile(args.Telemetry) {
+		return args.Telemetry
+	}
+	takeState, ok := state.LoadState(s.paths)
+	if !ok || !takeState.Telemetry {
+		return ""
+	}
+	if platform.IsRegularFile(s.paths.SessionTelemetry) {
+		return s.paths.SessionTelemetry
+	}
+	return ""
+}
+
 // projectFromTelemetry builds the project for a take from its telemetry.
 //
 // Every saved take with telemetry gets one, even when auto zoom is off: the
@@ -246,22 +268,8 @@ func (s *Service) runFinalizeInner(ctx context.Context, args FinalizeArgs) error
 	if args.TargetLabel != "" {
 		targetLabel = args.TargetLabel
 	}
-	// Read the listener flag before touching state. The recording state is
-	// still finalizing here and carries whether telemetry actually ran.
-	telemetryRan := false
-	if takeState, ok := state.LoadState(s.paths); ok {
-		telemetryRan = takeState.Telemetry
-	}
 	options := s.takeOptions(args)
-	// --telemetry is explicit (normally a per-job snapshot); otherwise fall
-	// back to the take's runtime log when the recorder started the listener. A
-	// missing file is not an error: the take simply saves without a camera.
-	telemetryFile := ""
-	if args.Telemetry != "" && platform.IsRegularFile(args.Telemetry) {
-		telemetryFile = args.Telemetry
-	} else if telemetryRan && platform.IsRegularFile(s.paths.SessionTelemetry) {
-		telemetryFile = s.paths.SessionTelemetry
-	}
+	telemetryFile := s.telemetryFor(args)
 
 	file := args.File
 	output := args.Output
@@ -473,7 +481,7 @@ func (s *Service) runFinalizeInner(ctx context.Context, args FinalizeArgs) error
 
 	if config.LoadSettings(s.paths).NotificationsOn() && platform.ToolAvailable("omarchy-notification-send") {
 		// The raw capture is gone by now; both actions point at the saved take.
-		cmd := exec.Command("omarchy-notification-send", savedNotificationArgv(minutes, preview, saved)...)
+		cmd := exec.Command("omarchy-notification-send", savedNotificationArgv(args.Notification, minutes, preview, saved)...)
 		cmd.Stdin = nil
 		cmd.Stdout = nil
 		cmd.Stderr = nil

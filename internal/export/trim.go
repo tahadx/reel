@@ -220,8 +220,11 @@ func (s *Service) trimmedSave(ctx context.Context, file, work string, trim float
 // first action, Open, like Omarchy's own recorder. --with appends the take to
 // every action, so Open keeps the player flags it needs and Cut gets the bare
 // path.
-func savedNotificationArgv(minutes, preview, file string) []string {
-	args := []string{"Recording saved", minutes, "-t", "10000"}
+func savedNotificationArgv(title, minutes, preview, file string) []string {
+	if strings.TrimSpace(title) == "" {
+		title = "Recording saved"
+	}
+	args := []string{title, minutes, "-t", "10000"}
 	if preview != "" {
 		args = append(args, "--image", preview)
 	}

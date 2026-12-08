@@ -40,6 +40,12 @@ func (s *Service) SpawnFinalize(args FinalizeArgs) (int, error) {
 	if args.Job != "" {
 		argv = append(argv, "--job", args.Job)
 	}
+	if args.Notification != "" {
+		argv = append(argv, "--notification", args.Notification)
+	}
+	if args.NoTelemetry {
+		argv = append(argv, "--no-telemetry")
+	}
 	return s.spawnDetached(argv)
 }
 

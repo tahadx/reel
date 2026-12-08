@@ -290,3 +290,27 @@ func TestDeniedQuarantineStopsSaveAndKeepsCapture(t *testing.T) {
 		t.Fatalf("error = %q", current.Error)
 	}
 }
+
+func TestTelemetryForDoesNotBorrowTheLiveTakeForReplay(t *testing.T) {
+	paths := platform.ForTest(t.TempDir())
+	writeTestFile(t, paths.SessionTelemetry, testTelemetryFixture)
+	if err := state.SaveState(paths, state.TakeState{
+		Status:    state.StatusRecording,
+		Telemetry: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	svc := New(paths)
+
+	snapshot := filepath.Join(t.TempDir(), "job.telemetry.jsonl")
+	writeTestFile(t, snapshot, testTelemetryFixture)
+	if got := svc.telemetryFor(FinalizeArgs{Telemetry: snapshot}); got != snapshot {
+		t.Fatalf("explicit telemetry = %q, want %q", got, snapshot)
+	}
+	if got := svc.telemetryFor(FinalizeArgs{}); got != paths.SessionTelemetry {
+		t.Fatalf("session telemetry = %q, want %q", got, paths.SessionTelemetry)
+	}
+	if got := svc.telemetryFor(FinalizeArgs{NoTelemetry: true, Telemetry: snapshot}); got != "" {
+		t.Fatalf("replay telemetry = %q, want none", got)
+	}
+}

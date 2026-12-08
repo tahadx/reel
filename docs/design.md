@@ -363,6 +363,7 @@ mark when nothing runs, and a bare dot + clock while a take is live.
 | State            | Bar                                                    |
 | :--------------- | :----------------------------------------------------- |
 | Idle             | Drawn screen with a record dot, in the bar's ink       |
+| Replay armed     | The same mark plus a small accent dot at its top-right |
 | Take             | Bare pulsing dot + elapsed clock, in bar ink           |
 | Disabled / error | Never render logs or error text in the bar             |
 
@@ -424,8 +425,9 @@ Rules:
 - `Style.reduceMotion` disables the dot loop rather than shortening it: the dot
   holds full.
 - Hover uses one shared bar hover fill. No per-state hover color.
-- Click opens the panel. Right-click records or pauses. Middle-click opens the
-  recordings folder. Tooltips spell this out.
+- Click opens the panel. Right-click records or pauses, and saves the replay
+  buffer while it is armed. Middle-click opens the recordings folder. Tooltips
+  spell this out.
 
 ### 6.2 Top frame & primary actions
 
@@ -440,7 +442,7 @@ Three equal buttons, one row, gap `Style.space(8)`, height `38`.
 | Slot | Label                        | Glyph                  | Tone                         | Key |
 | :--- | :--------------------------- | :--------------------- | :--------------------------- | :-- |
 | 1    | `Record` / `Stop` / `Cancel` | record / stop / cancel | accent                       | `r` |
-| 2    | `Pause` / `Resume`           | pause / play           | neutral                      | `p` |
+| 2    | `Pause` / `Resume`, or `Save` while the buffer is armed | pause / play, or replay | neutral                      | `p`, or `b` |
 | 3    | `Discard` / `Discard?`       | trash                  | neutral, relabels when armed | `d` |
 
 Rules:
@@ -457,6 +459,9 @@ Rules:
 - Pressed state scales to `0.985` over `90` ms.
 - Discard is a two-step action: first press arms and relabels, second press
   discards.
+- While the replay buffer is armed and no take is live, slot 2 is the save
+  action instead of a disabled `Pause`; it relabels to `Saving…` while the
+  request is in flight and returns to `Pause` as soon as a take starts.
 - The row stays visible on every destination, History included.
 
 ### 6.4 Separator
@@ -491,7 +496,7 @@ the read-only `Shortcuts` reference on the trailing end.
 
 | Destination | Belongs here                                                          | Does not belong                  |
 | :---------- | :-------------------------------------------------------------------- | :------------------------------- |
-| Recording   | Audio section: desktop audio, microphone, noise reduction. Video section: frame rate, quality, codec, resolution cap, container. Capture section: countdown, webcam corner. Devices section: Input devices, opening the Devices page. Saving section: saved notification, filename prefix, recordings path | Zoom, pointer appearance, or shortcuts |
+| Recording   | Audio section: desktop audio, microphone, noise reduction. Video section: frame rate, quality, codec, resolution cap, container. Capture section: countdown, webcam corner. Replay section: replay buffer, buffer length (with a custom field), buffer storage. Devices section: Input devices, opening the Devices page. Saving section: saved notification, filename prefix, recordings path | Zoom, pointer appearance, or shortcuts |
 | Visuals     | Manual zoom, auto zoom, click effects, pointer capture, pointer appearance, show shortcuts | Anything unrelated to how the picture looks |
 | History     | Takes, the recordings folder, take actions                            | Settings of any kind             |
 | Shortcuts   | Read-only shortcut reference (top-level tab in the strip)             | Editable key bindings            |
@@ -517,6 +522,21 @@ Rules:
   switch or a nested menu.
 - Recording uses section labels so the audio, video, capture, and saving groups
   still scan quickly.
+
+The Replay section sits between Capture and Devices, off by default. It has
+four rows: **Replay buffer** (a switch), **Buffer length** (a cycle row with a
+`Custom` option), **Buffer frame rate** (`Default` / `30` / `60` / `120`, default
+`Default`), and **Buffer storage** (`RAM` / `Disk`). A default buffer follows the
+Recording frame rate, shown in the row as `Default (60 fps)` so the resolved
+value is visible; pinning a rate keeps the buffer lighter or heavier than takes. The buffer encodes continuously, so a
+pinned `30` is the lever when the display GPU should not compete with a game.
+When `Custom` is
+selected, a focused numeric field appears under the card for `2–3600` seconds.
+The section is disabled as a whole, with `Needs gpu-screen-recorder`, when that
+tool is missing; the length and storage rows stay visible but disabled while the
+switch is off. The armed summary lives under the switch (`Last 30s · 60 fps ·
+RAM · DP-1`), so the buffer's live rate and state are visible without a separate
+status card.
 
 The Devices page is a detail page inside Recording, not a fourth destination.
 The `Input devices` row sits in its own Devices section above Saving and opens

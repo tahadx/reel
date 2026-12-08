@@ -42,7 +42,12 @@
       "autoZoom": "off",
       "autoZoomDepth": 2.0,
       "clickEffects": "off",
-      "showShortcuts": "off"
+      "showShortcuts": "off",
+      "replayBuffer": "off",
+      "replayLength": "30",
+      "replaySeconds": 30,
+      "replayStorage": "ram",
+      "replayFps": 0
     },
     "schema": [
       {
@@ -263,6 +268,66 @@
         ],
         "defaultValue": "off",
         "description": "During a take, show a short animation at the bottom of the screen for each Omarchy shortcut you press, with its keys and action."
+      },
+      {
+        "key": "replayBuffer",
+        "type": "enum",
+        "label": "Replay buffer",
+        "options": [
+          "off",
+          "on"
+        ],
+        "defaultValue": "off",
+        "description": "Keep the last few seconds of the focused monitor ready to save. Needs gpu-screen-recorder."
+      },
+      {
+        "key": "replayLength",
+        "type": "enum",
+        "label": "Buffer length",
+        "options": [
+          "15",
+          "30",
+          "60",
+          "120",
+          "300",
+          "custom"
+        ],
+        "defaultValue": "30",
+        "description": "How many seconds the rolling buffer keeps. Custom uses the replaySeconds value."
+      },
+      {
+        "key": "replaySeconds",
+        "type": "integer",
+        "label": "Custom buffer length",
+        "min": 2,
+        "max": 3600,
+        "step": 1,
+        "defaultValue": 30,
+        "description": "Seconds kept when Buffer length is Custom, from 2 to 3600."
+      },
+      {
+        "key": "replayFps",
+        "type": "enum",
+        "label": "Buffer frame rate",
+        "options": [
+          0,
+          30,
+          60,
+          120
+        ],
+        "defaultValue": 0,
+        "description": "0 is Default and follows the recording frame rate; 30, 60, and 120 pin the rolling buffer. The buffer encodes continuously, so a pinned 30 fps halves the display GPU's encoder work while replay clips stay smooth. Takes keep their own frame rate."
+      },
+      {
+        "key": "replayStorage",
+        "type": "enum",
+        "label": "Buffer storage",
+        "options": [
+          "ram",
+          "disk"
+        ],
+        "defaultValue": "ram",
+        "description": "RAM is faster and spares the SSD; disk suits long buffers."
       }
     ]
   }
