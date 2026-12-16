@@ -98,6 +98,7 @@ if [[ "$HERE" != "$PLUGIN_DIR" ]]; then
     ui/Bridge.js
     ui/Model.js
     ui/GuardedInput.qml
+    ui/CarryStart.qml
     bin/reel
     bin/shortcut-hook.lua
     bin/reel-binds.lua

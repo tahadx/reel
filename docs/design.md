@@ -635,8 +635,12 @@ earlier takes are written beside a new recording.
 - Cursor accent edge: `2` px, inset `2`, height row minus `12`.
 - Drag: press and move past the platform drag threshold to copy the video file.
   The payload is `text/uri-list` plus `text/plain`. The panel mask becomes empty
-  for the carry so the drop reaches the window below; a drag never opens the
-  take. A finished carry closes the panel so it cannot cover the target window.
+  for the carry so the drop reaches the window below, and the panel yields so
+  the shell's click-catchers on other monitors do not take it (Omarchy 4.6+).
+  The panel keeps its keyboard focus mode while it yields: Hyprland releases
+  held mouse buttons when a focused panel gives up the keyboard. A drag never
+  opens the take. A finished carry closes the panel so it cannot
+  cover the target window.
 - Trash animation: fade `120` ms, then collapse height `160` ms. No spinner, no
   confirmation dialog.
 - Click opens the video and closes the panel. Right-click opens the actions menu.

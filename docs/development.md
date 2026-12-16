@@ -23,7 +23,8 @@ engine, so a normal install does not need Go.
 - `internal/export/` — export, render, finalize, trim, canvas, and variants.
 - `internal/recorder/` — start/stop, capture process, encoder, audio, and target.
 - `internal/status/` — the status document and state recovery.
-- `ui/Panel.qml`, `ui/GuardedInput.qml`, `ui/Service.qml`, and `ui/Model.js` —
+- `ui/Panel.qml`, `ui/GuardedInput.qml`, `ui/CarryStart.qml`, `ui/Service.qml`,
+  and `ui/Model.js` —
   the bar widget, bounded-paste text field, background service, and pure
   JavaScript helpers.
 - `bin/dist/reel-native` — the committed static linux/amd64 engine.
