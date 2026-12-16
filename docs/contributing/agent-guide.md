@@ -122,6 +122,7 @@ ui/Bridge.js             service-to-widget bridge for replacement bars
 ui/Model.js              pure state and history helpers
 ui/Countdown.qml         countdown overlay
 ui/GuardedInput.qml      bounded-paste text field
+ui/CarryStart.qml        steps the panel aside before a take drag starts
 ui/tests/                QML tests for the UI helpers
 install.sh               dependency check, engine install, bar widget, binds
 cmd/reel/main.go         entry point; discovers the layout and wires every slice

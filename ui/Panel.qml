@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
+import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -658,6 +659,8 @@ Panel {
   property bool cursorActive: false
   property bool keyboardScroll: false
   property bool carryingFile: false
+  // Raised just before carryingFile: see the Binding beside keyboardPanel.
+  property bool carryPending: false
   property int settingsIndex: 0
   property string settingsTab: "recording"
   // A tab is a different page, so it starts at its first row. Setting this on
@@ -2563,6 +2566,7 @@ Panel {
       root.settingsIndex = 0
       root.settingsTab = "recording"
       root.carryingFile = false
+      root.carryPending = false
       root.notice = ""
       root.discardArmed = false
       root.trashArmedPath = ""
@@ -2591,6 +2595,7 @@ Panel {
       root.clearHover()
       root.cancelPaste("")
       root.carryingFile = false
+      root.carryPending = false
       root.discardArmed = false
       root.trashArmedPath = ""
       root.historyAnchorPath = ""
@@ -2852,6 +2857,19 @@ Panel {
     }
   }
 
+  // The panel's own mask only covers its monitor. While a panel is open the
+  // shell also lays a click-catcher over every other monitor, and a take
+  // dropped there lands on it instead of the window below. Yielding takes
+  // those down. It goes through a Binding because the shell has the property
+  // only from Omarchy 4.6; assigning it directly would stop the panel loading
+  // on anything older.
+  Binding {
+    target: keyboardPanel
+    property: "yielding"
+    value: root.carryPending
+    when: "yielding" in keyboardPanel
+  }
+
   KeyboardPanel {
     id: keyboardPanel
     anchorItem: panelAnchor
@@ -2861,6 +2879,13 @@ Panel {
     focusTarget: keyCatcher
     contentWidth: keyboardPanel.fittedContentWidth(Style.space(440))
     contentHeight: Style.space(436)
+
+    // The shell's own rule, minus letting go of the keyboard while yielding.
+    // Hyprland releases every held mouse button when a focused panel gives up
+    // the keyboard, which would end the carry before it starts.
+    WlrLayershell.keyboardFocus: keyboardPanel.open
+      ? (keyboardPanel.focusPrimed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive)
+      : WlrKeyboardFocus.None
 
     // A file drag needs the pointer to leave the panel and reach the window
     // underneath. With the normal full-screen mask the overlay would swallow
@@ -4713,17 +4738,33 @@ Panel {
     }
 
     property bool pressing: false
-    property bool dragWanted: false
     property bool dragging: false
     property bool dragStarted: false
     property point pressAt: Qt.point(0, 0)
     property var dragMime: ({})
 
+    CarryStart {
+      id: carryStart
+      onYieldRequested: function(yielding) { root.carryPending = yielding }
+      start: take.beginDrag
+    }
+
+    // A refresh can also replace the row mid-drag. It cannot see the drop any
+    // more, so close now rather than leave the panel up and letting clicks by.
+    Component.onDestruction: if (take.dragging) Qt.callLater(root.close)
+
+    function dropRequest() {
+      take.pressing = false
+      carryStart.cancel()
+    }
+
     function beginDrag() {
-      take.dragWanted = false
-      if (!take.pressing || take.dragging) return
+      if (!take.pressing || take.dragging || !root.opened) return
       var path = String(take.row ? take.row.path || "" : "")
-      if (path === "") return
+      if (path === "") {
+        root.carryPending = false
+        return
+      }
       take.dragMime = {
         "text/uri-list": Util.fileUrl(path) + "\r\n",
         "text/plain": path
@@ -4737,16 +4778,16 @@ Panel {
 
     function finishDrag() {
       take.dragging = false
-      take.dragWanted = false
       take.pressing = false
       take.Drag.active = false
       take.dragMime = ({})
-      root.carryingFile = false
       dragClickGuard.restart()
       // The carry only exists to hand the take to another window, so the panel
       // must not stay on top of what it was dropped into. Close whenever the
       // platform ends the drag, including targets that never negotiate a drop
-      // action and so report IgnoreAction for a drop that landed.
+      // action and so report IgnoreAction for a drop that landed. Closing also
+      // clears the carry flags; clearing them here, with the panel still open,
+      // would hand the keyboard back to it just as the target gets the file.
       Qt.callLater(root.close)
     }
 
@@ -4902,23 +4943,16 @@ Panel {
       }
       onPositionChanged: function(mouse) {
         root.pointerMoved("recents", take.rowIndex, take, mouse)
-        if (!take.pressing || take.dragging || take.dragWanted) return
+        if (!take.pressing || take.dragging || carryStart.waiting) return
         if (!(mouse.buttons & Qt.LeftButton)) return
         var dx = mouse.x - take.pressAt.x
         var dy = mouse.y - take.pressAt.y
         if (Math.abs(dx) + Math.abs(dy) >= Qt.styleHints.startDragDistance) {
-          take.dragWanted = true
-          Qt.callLater(take.beginDrag)
+          carryStart.request()
         }
       }
-      onReleased: {
-        take.pressing = false
-        take.dragWanted = false
-      }
-      onCanceled: {
-        take.pressing = false
-        take.dragWanted = false
-      }
+      onReleased: take.dropRequest()
+      onCanceled: take.dropRequest()
       onClicked: function(mouse) {
         if (take.dragStarted) return
         root.cursorActive = true
