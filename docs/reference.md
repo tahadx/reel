@@ -416,6 +416,13 @@ on, pressing an Omarchy keybinding shows a small card at the bottom of the
 screen with the keys and the action from the same bind list the Super+K
 keybindings menu reads, for example `SUPER + K` / `Keybindings`.
 
+Binds written as `code:N` — Omarchy's window resize binds and Reel's zoom and
+pan block — are resolved through the leading keyboard layout from
+`input:kb_layout`/`input:kb_variant`, then named by the symbol that layout
+prints on the key. On JIS `code:21` shows as `SUPER + ^`; on German `code:49`
+doing so is Toggle Quake console. The hook matches those presses by keycode, so
+the card appears whichever layout is active.
+
 Passive hooks are left out: a bare key that does not consume the press belongs
 to the focused app, not the desktop, so Escape / `Superwhisper: cancel` does not
 show a card. Bind halves that fire on release are left out too. Modified

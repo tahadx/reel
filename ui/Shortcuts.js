@@ -11,6 +11,39 @@ function clean(value, limit) {
   return text
 }
 
+// Keysyms whose keyboard face is a printed symbol, as Omarchy's keybindings
+// menu shows them (bin/omarchy-menu-keybindings). Applied to the displayed
+// keys only; the hook still matches the keysym name.
+var printedSymbols = {
+  GRAVE: "~",
+  DEAD_GRAVE: "~",
+  ASCIICIRCUM: "^",
+  DEAD_CIRCUMFLEX: "^",
+  ONEHALF: "½",
+  SECTION: "§",
+  TWOSUPERIOR: "²",
+  MASCULINE: "º",
+  BAR: "|",
+  PLUS: "+",
+  ASTERISK: "*",
+  PARENRIGHT: ")",
+  DEAD_ACUTE: "´",
+  EXCLAMDOWN: "¡",
+  GUILLEMOTLEFT: "«",
+  SSHARP: "ß",
+  IGRAVE: "Ì",
+  UDIAERESIS: "Ü",
+  OACUTE: "Ó",
+  EXCLAM: "!"
+}
+
+function displayKey(key) {
+  var name = clean(key, 40).toUpperCase()
+  if (Object.prototype.hasOwnProperty.call(printedSymbols, name))
+    return printedSymbols[name]
+  return name
+}
+
 function comboKeys(mask, key) {
   var bits = Number(mask)
   if (!isFinite(bits) || bits < 0) bits = 0
@@ -20,12 +53,15 @@ function comboKeys(mask, key) {
   if (bits & 1) mods.push("SHIFT")
   if (bits & 4) mods.push("CTRL")
   if (bits & 8) mods.push("ALT")
-  var name = clean(key, 40).toUpperCase()
+  // ASCII uppercase only: a printed symbol such as ß must keep its case.
+  var name = clean(key, 40).replace(/[a-z]/g, function (c) {
+    return c.toUpperCase()
+  })
   if (name === "") return ""
   return (mods.length > 0 ? mods.join(" ") + " + " : "") + name
 }
 
-function parseBinds(text) {
+function parseBinds(text, symbols) {
   var data
   try {
     data = JSON.parse(String(text || ""))
@@ -48,11 +84,37 @@ function parseBinds(text) {
     // Superwhisper's Escape cancel is one. Modified non-consuming binds, such
     // as CTRL + SPACE, are still real desktop shortcuts and stay visible.
     if (bind.non_consuming === true && mask === 0) continue
-    var key = clean(bind.key, 40).toUpperCase()
-    if (key === "") continue
+
+    // Hyprland reports keycode binds (Lua `code:N`, including Reel's zoom and
+    // pan block) with an empty key and the code in keycode. Resolve them
+    // through the compiled keymap so the hook matches the symbol table and the
+    // toast shows the name the Super+K menu prints for the leading layout.
+    var rawKey = clean(bind.key, 40)
+    if (rawKey.indexOf(" + ") >= 0) rawKey = rawKey.split(" + ").pop()
+    var code = 0
+    var codeMatch = rawKey.match(/^code:([0-9]+)$/i)
+    if (codeMatch) {
+      code = parseInt(codeMatch[1], 10)
+    } else if (rawKey === "") {
+      code = Number(bind.keycode)
+      if (!isFinite(code) || code <= 0) code = 0
+    }
+    var key = ""
+    if (code > 0) {
+      // The Copilot key duplicates a real key, as Omarchy's menu hides it.
+      if (code === 201) continue
+      if (!symbols) continue
+      var symbol = symbols[code]
+      if (symbol === undefined || symbol === null) continue
+      key = clean(symbol, 40).toUpperCase()
+      if (key === "" || key === "NOSYMBOL") continue
+    } else {
+      key = clean(rawKey, 40).toUpperCase()
+      if (key === "") continue
+    }
     var label = clean(bind.description, 100)
     if (label === "") continue
-    var keys = comboKeys(mask, key)
+    var keys = comboKeys(mask, displayKey(key))
     if (keys === "") continue
     out.push({
       mask: Math.floor(mask),
@@ -111,9 +173,9 @@ function parseKeymap(text) {
 // an evdev-shifted duplicate would collide with a different real key, so the
 // map uses only the XKB spelling.
 function buildMap(bindsText, keymapText) {
-  var binds = parseBinds(bindsText)
   var keymap = parseKeymap(keymapText)
   var symbols = keymap.symbolByCode
+  var binds = parseBinds(bindsText, symbols)
   var lines = []
 
   // XKB modifier keycodes, with their Hyprland modmask bits.

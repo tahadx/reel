@@ -154,7 +154,19 @@ Item {
     id: keymapProc
     // xkbcli waits for stdin EOF; Quickshell leaves the pipe open, so give it
     // /dev/null or the map is never built and the hook never registers.
-    command: ["sh", "-c", "xkbcli compile-keymap </dev/null"]
+    // Compile the leading layout from the compositor, as Omarchy's keybindings
+    // menu does, so keycode binds such as code:21 read as the printed key
+    // (^ on JIS) instead of the default US name. Values pass the same
+    // characters-only check before reaching xkbcli's argv.
+    command: ["sh", "-c",
+      "layout=$(hyprctl getoption input:kb_layout 2>/dev/null | sed -n 's/^str:[[:space:]]*//p' | head -n 1); " +
+      "variant=$(hyprctl getoption input:kb_variant 2>/dev/null | sed -n 's/^str:[[:space:]]*//p' | head -n 1); " +
+      "layout=${layout%%,*}; variant=${variant%%,*}; " +
+      "case $layout in ''|*[!A-Za-z0-9_-]*) layout='' ;; esac; " +
+      "case $variant in *[!A-Za-z0-9_-]*) variant='' ;; esac; " +
+      "if [ -n \"$layout\" ] && [ -n \"$variant\" ]; then exec xkbcli compile-keymap --layout \"$layout\" --variant \"$variant\" </dev/null; fi; " +
+      "if [ -n \"$layout\" ]; then exec xkbcli compile-keymap --layout \"$layout\" </dev/null; fi; " +
+      "exec xkbcli compile-keymap </dev/null"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {

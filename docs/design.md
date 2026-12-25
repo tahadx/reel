@@ -747,8 +747,10 @@ paused) and Visuals -> Show shortcuts is on.
   foreground border at `0.16`, `Style.cornerRadius`, one accent rule on the
   leading edge.
 - Keys: accent, `body`, bold, in Omarchy's own order and casing (`SUPER SHIFT +
-  RETURN`). Action: foreground at `0.82`, `bodySmall`, from the same bind list
-  the Super+K keybindings menu reads.
+  RETURN`). Keycode binds show the symbol the leading layout prints (`SUPER + ^`
+  for `code:21` on JIS), as the Super+K menu labels them. Action: foreground at
+  `0.82`, `bodySmall`, from the same bind list the Super+K keybindings menu
+  reads.
 - Entries and exits share a path: slide up `10` px and fade in, then back down
   and out. `160` ms opacity and `200` ms translate with `Style.easeOut`, both
   through `Style.duration()` so reduced motion removes the movement. They are
