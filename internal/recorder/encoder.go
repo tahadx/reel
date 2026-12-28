@@ -1,9 +1,11 @@
 package recorder
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -455,6 +457,43 @@ func wfCRF(quality string) int {
 	default:
 		return 19
 	}
+}
+
+// recorderEnv returns an environment for gpu-screen-recorder that works on
+// NVIDIA Wayland. When DISPLAY points at Xwayland, gpu-screen-recorder tries
+// X11 EGL first, which fails at DRI3 on NVIDIA-only systems, and the recorder
+// never starts. Clearing DISPLAY makes it use the Wayland/KMS capture path.
+func recorderEnv() []string {
+	if os.Getenv("WAYLAND_DISPLAY") == "" {
+		return nil
+	}
+	var env []string
+	for _, e := range os.Environ() {
+		if strings.HasPrefix(e, "DISPLAY=") {
+			continue
+		}
+		env = append(env, e)
+	}
+	return env
+}
+
+// recorderProbe runs gpu-screen-recorder with one flag and returns its output,
+// using the same DISPLAY-cleared environment as a real capture.
+func recorderProbe(flag string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "gpu-screen-recorder", flag)
+	if env := recorderEnv(); env != nil {
+		cmd.Env = env
+	}
+	var stdout, stderr strings.Builder
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(stdout.String()), nil
 }
 
 // firstFrameMarkerSupported reports whether the installed recorder can say

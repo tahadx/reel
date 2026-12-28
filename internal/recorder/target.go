@@ -7,7 +7,6 @@ import (
 	"math"
 	"os/exec"
 	"strings"
-	"time"
 
 	"github.com/tahadx/reel/internal/capture"
 	"github.com/tahadx/reel/internal/platform"
@@ -45,7 +44,7 @@ func parseCaptureOptions(text string) targetCaptureOptions {
 // captureOptions probes the recorder. ok=false means the options could not be
 // read, so callers keep their old behaviour instead of guessing.
 func captureOptions() (targetCaptureOptions, bool) {
-	text, err := platform.RunStdoutWithin(2*time.Second, "gpu-screen-recorder", "--list-capture-options")
+	text, err := recorderProbe("--list-capture-options")
 	if err != nil {
 		return targetCaptureOptions{}, false
 	}
