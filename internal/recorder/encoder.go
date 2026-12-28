@@ -462,7 +462,9 @@ func wfCRF(quality string) int {
 // recorderEnv returns an environment for gpu-screen-recorder that works on
 // NVIDIA Wayland. When DISPLAY points at Xwayland, gpu-screen-recorder tries
 // X11 EGL first, which fails at DRI3 on NVIDIA-only systems, and the recorder
-// never starts. Clearing DISPLAY makes it use the Wayland/KMS capture path.
+// never starts. Setting DISPLAY to the empty string makes it skip X11 and use
+// the Wayland/KMS capture path. Removing DISPLAY entirely does not work:
+// gpu-screen-recorder treats an absent DISPLAY the same as DISPLAY=:0.
 func recorderEnv() []string {
 	if os.Getenv("WAYLAND_DISPLAY") == "" {
 		return nil
@@ -470,6 +472,7 @@ func recorderEnv() []string {
 	var env []string
 	for _, e := range os.Environ() {
 		if strings.HasPrefix(e, "DISPLAY=") {
+			env = append(env, "DISPLAY=")
 			continue
 		}
 		env = append(env, e)
