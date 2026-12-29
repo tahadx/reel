@@ -1,11 +1,9 @@
 package recorder
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -459,44 +457,16 @@ func wfCRF(quality string) int {
 	}
 }
 
-// recorderEnv returns an environment for gpu-screen-recorder that works on
-// NVIDIA Wayland. When DISPLAY points at Xwayland, gpu-screen-recorder tries
-// X11 EGL first, which fails at DRI3 on NVIDIA-only systems, and the recorder
-// never starts. Setting DISPLAY to the empty string makes it skip X11 and use
-// the Wayland/KMS capture path. Removing DISPLAY entirely does not work:
-// gpu-screen-recorder treats an absent DISPLAY the same as DISPLAY=:0.
+// recorderEnv returns the extra environment for gpu-screen-recorder: an empty
+// DISPLAY in a Wayland session. gpu-screen-recorder recognises Xwayland and
+// uses Wayland for it, but any other X server on DISPLAY, such as an Xvfb that
+// took over :0, makes it load OpenGL there and exit. Unsetting DISPLAY is not
+// enough, because it then tries :0.
 func recorderEnv() []string {
 	if os.Getenv("WAYLAND_DISPLAY") == "" {
 		return nil
 	}
-	var env []string
-	for _, e := range os.Environ() {
-		if strings.HasPrefix(e, "DISPLAY=") {
-			env = append(env, "DISPLAY=")
-			continue
-		}
-		env = append(env, e)
-	}
-	return env
-}
-
-// recorderProbe runs gpu-screen-recorder with one flag and returns its output,
-// using the same DISPLAY-cleared environment as a real capture.
-func recorderProbe(flag string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "gpu-screen-recorder", flag)
-	if env := recorderEnv(); env != nil {
-		cmd.Env = env
-	}
-	var stdout, stderr strings.Builder
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	err := cmd.Run()
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(stdout.String()), nil
+	return []string{"DISPLAY="}
 }
 
 // firstFrameMarkerSupported reports whether the installed recorder can say
