@@ -143,6 +143,7 @@ func (s *ReplayService) Start(ctx context.Context, args ReplayArgs) (string, err
 		"gpu-screen-recorder", choice.Target, seconds, fps, storage,
 	)
 	cmd := exec.Command("gpu-screen-recorder", argv...)
+	cmd.Env = append(os.Environ(), recorderEnv()...)
 	cmd.Stdin = nil
 	cmd.Stdout = nil
 	cmd.Stderr = logFile

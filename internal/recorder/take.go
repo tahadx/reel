@@ -258,6 +258,7 @@ func (s *Service) runTake(ctx context.Context, settings *config.Settings, choice
 		)
 
 		cmd := exec.Command(executable, args...)
+		cmd.Env = append(os.Environ(), recorderEnv()...)
 		cmd.Stdin = nil
 		cmd.Stdout = nil
 		cmd.Stderr = logFile

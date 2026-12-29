@@ -457,6 +457,18 @@ func wfCRF(quality string) int {
 	}
 }
 
+// recorderEnv returns the extra environment for gpu-screen-recorder: an empty
+// DISPLAY in a Wayland session. gpu-screen-recorder recognises Xwayland and
+// uses Wayland for it, but any other X server on DISPLAY, such as an Xvfb that
+// took over :0, makes it load OpenGL there and exit. Unsetting DISPLAY is not
+// enough, because it then tries :0.
+func recorderEnv() []string {
+	if os.Getenv("WAYLAND_DISPLAY") == "" {
+		return nil
+	}
+	return []string{"DISPLAY="}
+}
+
 // firstFrameMarkerSupported reports whether the installed recorder can say
 // when the first frame lands.
 func firstFrameMarkerSupported() bool {

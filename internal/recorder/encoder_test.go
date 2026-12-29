@@ -404,3 +404,14 @@ func TestUniqueRecordingAvoidsEveryArtifactName(t *testing.T) {
 		t.Errorf("second name = %s, want a -2 suffix", second)
 	}
 }
+
+func TestRecorderEnvEmptiesDisplayOnlyOnWayland(t *testing.T) {
+	t.Setenv("WAYLAND_DISPLAY", "")
+	if env := recorderEnv(); env != nil {
+		t.Fatalf("X11 session: got %q, want DISPLAY left alone", env)
+	}
+	t.Setenv("WAYLAND_DISPLAY", "wayland-1")
+	if env := recorderEnv(); len(env) != 1 || env[0] != "DISPLAY=" {
+		t.Fatalf("Wayland session: got %q, want an empty DISPLAY", env)
+	}
+}
